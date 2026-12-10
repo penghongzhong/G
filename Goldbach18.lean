@@ -540,6 +540,64 @@ theorem numerical_low {P : Finset ℕ} {N : ℕ} {X : ℝ}
 end GoldbachQuadratic
 end
 
+noncomputable section
+namespace GoldbachQuadratic
+open Finset ArithmeticFunction GoldbachParity
+set_option autoImplicit false
+
+/-- Integer form of the prime interval (N/16, N/8]. -/
+def intervalPrimes (N : ℕ) : Finset ℕ :=
+  (Finset.Ioc (N/16) (N/8)).filter Nat.Prime
+
+theorem interval_valid {N : ℕ} (hn : 4 ≤ N) :
+    ∀ p ∈ intervalPrimes N, p.Prime ∧ p + 2 ≤ N := by
+  intro p hp
+  obtain ⟨hi,ht⟩ := mem_filter.mp hp
+  have h := (Finset.mem_Ioc.mp hi).2
+  exact ⟨ht,by omega⟩
+
+/-- The last three inequalities are explicit hypotheses. -/
+theorem interval_criterion {N : ℕ} {X : ℝ} (hn : 4 ≤ N) (hx : 0 < X)
+    (hm : 9999 * X ≤ 10000 * total (intervalPrimes N) N mass)
+    (ht : 10000 * total (intervalPrimes N) N high ≤ 546 * X)
+    (hl : 1000 * total (intervalPrimes N) N withFive ≤ 945 * X) :
+    GoldbachCircle.Represented N ∧
+      X/1000 ≤ ((pairs (intervalPrimes N) N).card : ℝ) * (Real.log N)^2 := by
+  have hP := interval_valid hn
+  have hc := count_lower (P:=intervalPrimes N) (N:=N) fun p hp => (hP p hp).2
+  have hb : X/1000 ≤ ((pairs (intervalPrimes N) N).card : ℝ) * (Real.log N)^2 := by
+    linarith only [hc,hx,hm,ht,hl]
+  refine ⟨?_,hb⟩
+  have hne : (pairs (intervalPrimes N) N).Nonempty := by
+    by_contra hf
+    rw [not_nonempty_iff_eq_empty.mp hf,card_empty,Nat.cast_zero,zero_mul] at hb
+    linarith only [hx,hb]
+  obtain ⟨p,hp⟩ := hne
+  obtain ⟨ha,hb'⟩ := mem_filter.mp hp
+  obtain ⟨hp',hs⟩ := hP p ha
+  exact ⟨p,N-p,hp',hb',Nat.add_sub_of_le (by omega)⟩
+
+/-- A conditional reduction. Both the finite base and the large-N estimates
+    are inputs. The conclusion uses ordinary natural-number primality. -/
+theorem uniform_sufficient (N₀ : ℕ) (X : ℕ → ℝ)
+    (base : ∀ N : ℕ, 4 ≤ N → Even N → N < N₀ → GoldbachCircle.Represented N)
+    (pos : ∀ N : ℕ, 4 ≤ N → Even N → N₀ ≤ N → 0 < X N)
+    (bulk : ∀ N : ℕ, 4 ≤ N → Even N → N₀ ≤ N →
+      9999 * X N ≤ 10000 * total (intervalPrimes N) N mass)
+    (tail : ∀ N : ℕ, 4 ≤ N → Even N → N₀ ≤ N →
+      10000 * total (intervalPrimes N) N high ≤ 546 * X N)
+    (middle : ∀ N : ℕ, 4 ≤ N → Even N → N₀ ≤ N →
+      1000 * total (intervalPrimes N) N withFive ≤ 945 * X N) :
+    ∀ N : ℕ, 4 ≤ N → Even N → ∃ p q : ℕ, p.Prime ∧ q.Prime ∧ p + q = N := by
+  intro N hn he
+  rcases lt_or_ge N N₀ with h|h
+  · exact base N hn he h
+  · exact (interval_criterion hn (pos N hn he h) (bulk N hn he h)
+      (tail N hn he h) (middle N hn he h)).1
+
+end GoldbachQuadratic
+end
+
 #print axioms GoldbachQuadratic.weight_one
 #print axioms GoldbachQuadratic.degree_prime
 #print axioms GoldbachQuadratic.peel
@@ -580,3 +638,6 @@ end
 #print axioms GoldbachQuadratic.count_lower
 #print axioms GoldbachQuadratic.numerical_criterion
 #print axioms GoldbachQuadratic.numerical_low
+#print axioms GoldbachQuadratic.interval_valid
+#print axioms GoldbachQuadratic.interval_criterion
+#print axioms GoldbachQuadratic.uniform_sufficient
