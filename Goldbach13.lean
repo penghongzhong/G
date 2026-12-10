@@ -5125,7 +5125,40 @@ theorem cubic_optimal (P : Finset ℕ) (k : ℕ → ℕ) (a : ℕ) (ha : 2 ≤ a
   have h₃ := mul_nonpos_of_nonpos_of_nonneg
     (mul_nonpos_of_nonneg_of_nonpos (show 0 ≤ (a:ℝ)-1 by linarith) hw) (sub_nonneg.mpr hlo)
   have hn := hs.trans_le (add_nonpos (add_nonpos h₁ h₂) h₃)
+  rw [sum_sub_distrib]
   exact sub_nonpos.mp (nonpos_of_mul_nonpos_right hn (by linarith : 0 < (a:ℝ)-1))
 
 #print axioms cubic_optimal
+end GoldbachSieve
+
+namespace GoldbachSieve
+open Finset
+set_option autoImplicit false
+
+/-- The cubic with a = 3 leaves a credit of two units, on the scale
+    of twelfths, at every independently certified double hit. -/
+theorem double_credit (P : Finset ℕ) (F : ℕ → Finset ℕ)
+    (D : Finset ℕ) (hd : D ⊆ P) (h2 : ∀ p ∈ D, (F p).card = 2) :
+    12*P.card + (5*hitTwo P F + 2*D.card) ≤
+      12*((surviving P F).card + hitOne P F) + hitThree P F := by
+  have ht : (∑ p ∈ P, if p ∈ D then (2:ℕ) else 0) = 2*D.card := by
+    rw [← sum_filter, show P.filter (fun p => p ∈ D) = D from by
+      ext p
+      rw [mem_filter]
+      exact ⟨fun hp => hp.2, fun hp => ⟨hd hp,hp⟩⟩]
+    simp [mul_comm]
+  have hc : 5*hitTwo P F + 2*D.card ≤ 12*extraHits P F + hitThree P F := by
+    rw [← ht]
+    unfold hitTwo extraHits hitThree
+    rw [mul_sum,mul_sum,← sum_add_distrib,← sum_add_distrib]
+    apply sum_le_sum
+    intro p _
+    by_cases h : p ∈ D
+    · simp [h, h2 p h]
+    · rw [if_neg h,add_zero]
+      exact cubic_local (a:=3) (by decide) (F p).card
+  rw [overlap_identity,mul_add _ P.card]
+  omega
+
+#print axioms double_credit
 end GoldbachSieve
