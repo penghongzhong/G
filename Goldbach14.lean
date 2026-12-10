@@ -571,3 +571,161 @@ theorem fixed_filters_fail (X : ℕ) :
 #check fixed_filters_fail
 end GoldbachSieve
 end
+
+
+section
+namespace GoldbachSieve
+open Finset
+set_option autoImplicit false
+
+def HeavyPairs (N p : ℕ) : Prop :=
+  ∀ r ∈ reducedList N p, ∀ s ∈ reducedList N p, r ≠ s → N-p < (r*s)^2
+
+theorem heavy_counts {N p : ℕ} (hp : p ≤ N) (hsq : Squarefree (N-p))
+    (h : HeavyPairs N p) :
+    (reducedList N p).card = 0 ∨ (reducedList N p).card = 1 ∨
+    (reducedList N p).card = 3 := by
+  by_cases hc : (reducedList N p).card ≤ 1
+  · omega
+  right
+  right
+  obtain ⟨r,hr,s,hs,hrs⟩ := one_lt_card.mp (lt_of_not_ge hc)
+  obtain ⟨hrp,hrd,hrb⟩ := (reducedList_mem_iff hp).mp hr
+  obtain ⟨hsp,hsd,hsb⟩ := (reducedList_mem_iff hp).mp hs
+  have hprod : r*s < N-p := by
+    rcases lt_or_gt_of_ne hrs with hlt|hlt
+    · rw [pow_two] at hsb
+      exact (Nat.mul_lt_mul_of_pos_right hlt hsp.pos).trans_le hsb
+    · rw [pow_two] at hrb
+      exact (Nat.mul_lt_mul_of_pos_left hlt hrp.pos).trans_le hrb
+  obtain ⟨t,he⟩ := ((Nat.coprime_primes hrp hsp).mpr hrs).mul_dvd_of_dvd_of_dvd hrd hsd
+  have ht : 1 < t := by
+    by_contra! he'
+    exact (not_le_of_gt hprod) (he.le.trans (by
+      simpa using Nat.mul_le_mul_left (r*s) he'))
+  have hu : t < r*s := by
+    have hv := h r hr s hs hrs
+    rw [he,pow_two] at hv
+    exact lt_of_not_ge (fun hge => (not_le_of_gt hv) (Nat.mul_le_mul_left (r*s) hge))
+  have htpos : 0 < t := by omega
+  have hsmall : t^2 < N-p := by
+    rw [he,pow_two]
+    exact Nat.mul_lt_mul_of_pos_right hu htpos
+  let A := ((reducedList N p).erase r).erase s
+  have hA : A.card + 1 + 1 = (reducedList N p).card := by
+    have hs' : s ∈ (reducedList N p).erase r := mem_erase.mpr ⟨hrs.symm,hs⟩
+    unfold A
+    rw [card_erase_add_one hs',card_erase_add_one hr]
+  have hne : 0 < A.card := by
+    let m := t.minFac
+    have hm : m.Prime := Nat.minFac_prime ht.ne'
+    have hd : m ∣ t := Nat.minFac_dvd _
+    have hn : ¬ m ∣ r*s := by
+      intro hdiv
+      have hsq' : m*m ∣ N-p := by rw [he]; exact mul_dvd_mul hdiv hd
+      exact hm.ne_one (Nat.isUnit_iff.mp (hsq m hsq'))
+    have hmr : m ≠ r := by intro e; apply hn; rw [e]; exact dvd_mul_right _ _
+    have hms : m ≠ s := by intro e; apply hn; rw [e]; exact dvd_mul_left _ _
+    have hmhit : m ∈ reducedList N p := by
+      apply (reducedList_mem_iff hp).mpr
+      refine ⟨hm,?_,(Nat.pow_le_pow_left (Nat.le_of_dvd htpos hd) 2).trans hsmall.le⟩
+      rw [he]
+      exact dvd_mul_of_dvd_right hd _
+    exact card_pos.mpr ⟨m,mem_erase.mpr ⟨hms,mem_erase.mpr ⟨hmr,hmhit⟩⟩⟩
+  have hmem : ∀ a ∈ A, a ∈ reducedList N p ∧ a.Prime ∧ a ∣ t := by
+    intro a ha
+    obtain ⟨has',ha'⟩ := mem_erase.mp ha
+    obtain ⟨har',ha''⟩ := mem_erase.mp ha'
+    obtain ⟨hap,had,_⟩ := (reducedList_mem_iff hp).mp ha''
+    rw [he] at had
+    refine ⟨ha'',hap,?_⟩
+    rcases hap.dvd_mul.mp had with hdiv|hdiv
+    · rcases hap.dvd_mul.mp hdiv with hd|hd
+      · exact (har' ((Nat.prime_dvd_prime_iff_eq hap hrp).mp hd)).elim
+      · exact (has' ((Nat.prime_dvd_prime_iff_eq hap hsp).mp hd)).elim
+    · exact hdiv
+  have hle : A.card ≤ 1 := by
+    apply card_le_one.mpr
+    intro a ha b hb
+    by_contra hab
+    obtain ⟨ha',hap,had⟩ := hmem a ha
+    obtain ⟨hb',hbp,hbd⟩ := hmem b hb
+    have hd := ((Nat.coprime_primes hap hbp).mpr hab).mul_dvd_of_dvd_of_dvd had hbd
+    have hl := Nat.pow_le_pow_left (Nat.le_of_dvd htpos hd) 2
+    exact (not_le_of_gt (h a ha' b hb' hab)) (hl.trans hsmall.le)
+  omega
+
+#print axioms heavy_counts
+end GoldbachSieve
+end
+
+
+/- Discard complements with a square factor or a light pair of distinct
+   divisors. Prime complements survive this operation exactly. -/
+section
+namespace GoldbachSieve
+open Finset GoldbachAudit
+set_option autoImplicit false
+
+noncomputable def pairPool (N B : ℕ) (S : Finset ℕ) : Finset ℕ := by
+  classical
+  exact (trialPool N B).filter (fun p =>
+    Squarefree (N-p) ∧ HeavyPairs N p ∧ ∀ r ∈ reducedList N p, r ∉ S)
+
+theorem pairPool_spec {N B p : ℕ} {S : Finset ℕ} :
+    p ∈ pairPool N B S ↔ p ∈ trialPool N B ∧ Squarefree (N-p) ∧
+      HeavyPairs N p ∧ ∀ r ∈ reducedList N p, r ∉ S := by
+  classical
+  exact mem_filter
+
+theorem pairPool_same (N B : ℕ) (S : Finset ℕ) (hn : 6 ≤ N) :
+    surviving (pairPool N B S) (reducedList N) =
+    surviving (trialPool N B) (reducedList N) := by
+  ext p
+  constructor
+  · intro h
+    obtain ⟨hp,hz⟩ := mem_filter.mp h
+    exact mem_filter.mpr ⟨(pairPool_spec.mp hp).1,hz⟩
+  · intro h
+    obtain ⟨hp,hz⟩ := mem_filter.mp h
+    obtain ⟨_,hle,_⟩ := trialPool_spec hp
+    have hq := (trimmed_full_iff (by omega : p ≤ N) (by omega : 2 ≤ N-p)).mp hz
+    have hempty : reducedList N p = ∅ := card_eq_zero.mp hz
+    refine mem_filter.mpr ⟨pairPool_spec.mpr ⟨hp,(Nat.prime_iff.mp hq).squarefree,?_,?_⟩,hz⟩
+    · simp [HeavyPairs, hempty]
+    · simp [hempty]
+
+theorem pairPool_counts {N B p : ℕ} {S : Finset ℕ}
+    (hp : p ∈ pairPool N B S) :
+    (reducedList N p).card = 0 ∨ (reducedList N p).card = 1 ∨
+      (reducedList N p).card = 3 := by
+  obtain ⟨hm,hs,hh,_⟩ := pairPool_spec.mp hp
+  have h := (trialPool_spec hm).2.1
+  exact heavy_counts (by omega : p ≤ N) hs hh
+
+theorem pairPool_identity (N B : ℕ) (S : Finset ℕ) :
+    3*(pairPool N B S).card + hitTwo (pairPool N B S) (reducedList N) =
+      3*((surviving (pairPool N B S) (reducedList N)).card +
+        hitOne (pairPool N B S) (reducedList N)) := by
+  have h : hitTwo (pairPool N B S) (reducedList N) =
+      3*extraHits (pairPool N B S) (reducedList N) := by
+    unfold hitTwo extraHits
+    rw [mul_sum]
+    apply sum_congr rfl
+    intro p hp
+    rcases pairPool_counts hp with h|h|h <;> rw [h] <;> decide
+  rw [overlap_identity,h,mul_add]
+
+theorem pairPool_iff {N B : ℕ} (S : Finset ℕ) (hn : 6 ≤ N) (hb : B ≤ N.sqrt) :
+    Represented N ↔
+    3*hitOne (pairPool N B S) (reducedList N) <
+      3*(pairPool N B S).card + hitTwo (pairPool N B S) (reducedList N) := by
+  rw [pool_pair_iff hn hb, ← pairPool_same N B S hn, pairPool_identity]
+  omega
+
+#print axioms pairPool_same
+#print axioms pairPool_identity
+#print axioms pairPool_iff
+#check pairPool_iff
+end GoldbachSieve
+end
