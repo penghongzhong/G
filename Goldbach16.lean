@@ -664,8 +664,9 @@ theorem envelope_mass (P Q : Finset ℕ) (a b c : ℝ) :
   have ha : Integrable (fun _ : ℝ => a) unitInterval := integrable_const _
   have hb := (wave_integrable P).const_mul b
   have hc := (wave_integrable Q).const_mul c
+  have hab : Integrable (fun x => a+b*‖wave P x‖^2) unitInterval := ha.add hb
   unfold envelope
-  rw [integral_add (ha.add hb) hc, integral_add ha hb,
+  rw [integral_add hab hc, integral_add ha hb,
     integral_const_mul,integral_const_mul,wave_energy,wave_energy]
   simp
 
@@ -736,6 +737,31 @@ theorem projected_sufficient {n : ℕ} {P Q : Finset ℕ} {S : Set ℝ} (hS : Me
   linarith only [no_pair_minor P Q hS hp hq h, hgain,
     projection_bound n P Q hS.compl ha hb hc]
 
+def omegaSet (n : ℕ) (P Q : Finset ℕ) (S : Set ℝ) (t : ℝ) : Set ℝ :=
+  projected n P Q Sᶜ (t/2) (t/2/P.card) (t/2/Q.card)
+
+theorem omega_obstruction {n : ℕ} {P Q : Finset ℕ} {S : Set ℝ} (hS : MeasurableSet S)
+    (hp : ∀ p ∈ P, p.Prime) (hq : ∀ q ∈ Q, q.Prime)
+    (hp0 : P.Nonempty) (hq0 : Q.Nonempty)
+    {t : ℝ} (ht : 0 < t) (hmain : 4*t ≤ arc n P Q S) (hbad : ¬ Represented n) :
+    arc n P Q (omegaSet n P Q S t) ≤ -(5*t/2) := by
+  have hx : (0:ℝ) < P.card := by exact_mod_cast card_pos.mpr hp0
+  have hy : (0:ℝ) < Q.card := by exact_mod_cast card_pos.mpr hq0
+  have h := projection_bound n P Q hS.compl (a:=t/2) (b:=t/2/P.card) (c:=t/2/Q.card)
+    (by positivity) (by positivity) (by positivity)
+  rw [div_mul_cancel₀ _ hx.ne',div_mul_cancel₀ _ hy.ne'] at h
+  unfold omegaSet
+  linarith only [hmain,h,no_pair_minor P Q hS hp hq hbad]
+
+theorem omega_sufficient {n : ℕ} {P Q : Finset ℕ} {S : Set ℝ} (hS : MeasurableSet S)
+    (hp : ∀ p ∈ P, p.Prime) (hq : ∀ q ∈ Q, q.Prime)
+    (hp0 : P.Nonempty) (hq0 : Q.Nonempty)
+    {t : ℝ} (ht : 0 < t) (hmain : 4*t ≤ arc n P Q S)
+    (hsigned : -(2*t) ≤ arc n P Q (omegaSet n P Q S t)) :
+    ∃ p q : ℕ, p.Prime ∧ q.Prime ∧ p+q=n := by
+  by_contra hbad
+  linarith only [omega_obstruction hS hp hq hp0 hq0 ht hmain hbad,hsigned,ht]
+
 end GoldbachCircle
 end
 
@@ -757,3 +783,5 @@ end
 #print axioms GoldbachCircle.projection_bound
 #print axioms GoldbachCircle.projected_subset
 #print axioms GoldbachCircle.projected_sufficient
+#print axioms GoldbachCircle.omega_obstruction
+#print axioms GoldbachCircle.omega_sufficient
