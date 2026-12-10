@@ -18,9 +18,16 @@ def block (N s k n : ℕ) : Prop :=
 def extra (N s k n : ℕ) : Prop :=
   rough N s n ∧ ¬ n.Prime ∧ ¬ block N s k n
 
-def count (N : ℕ) (A B : ℕ → Prop) : ℝ := by
+def hitSet (N : ℕ) (A B : ℕ → Prop) : Finset ℕ := by
   classical
-  exact Nat.cast ((window N).filter (fun p => A p ∧ B (N-p))).card
+  exact (window N).filter (fun p => A p ∧ B (N-p))
+
+def count (N : ℕ) (A B : ℕ → Prop) : ℝ := ((hitSet N A B).card : ℝ)
+
+theorem mem_hit {p N : ℕ} {A B : ℕ → Prop} :
+    p ∈ hitSet N A B ↔ p ∈ window N ∧ A p ∧ B (N-p) := by
+  classical
+  exact mem_filter
 
 def good (N : ℕ) := count N Nat.Prime Nat.Prime
 def leftRough (N s : ℕ) := count N Nat.Prime (rough N s)
@@ -46,15 +53,15 @@ theorem count_mono {N : ℕ} {A B C D : ℕ → Prop}
   apply Nat.cast_le.mpr
   apply Finset.card_le_card
   intro p hp
-  obtain ⟨hi,ha,hb⟩ := mem_filter.mp hp
-  exact mem_filter.mpr ⟨hi,h p hi ha hb⟩
+  obtain ⟨hi,ha,hb⟩ := mem_hit.mp hp
+  exact mem_hit.mpr ⟨hi,h p hi ha hb⟩
 
 theorem count_sum (N : ℕ) (A B : ℕ → Prop) :
     count N A B = ∑ p ∈ window N, (by
       classical
       exact if A p ∧ B (N-p) then (1 : ℝ) else 0) := by
   classical
-  unfold count
+  unfold count hitSet
   rw [← sum_filter]
   simp
 
@@ -123,15 +130,17 @@ theorem interval_lower {N s t k j : ℕ} (hn : 256 ≤ N) (hs : 2 ≤ s) (ht : 2
 
 theorem card_pairs (N : ℕ) : good N = ((pairs (intervalPrimes N) N).card : ℝ) := by
   classical
-  unfold good count pairs intervalPrimes window
-  rw [filter_filter]
-  rfl
+  have he : hitSet N Nat.Prime Nat.Prime = pairs (intervalPrimes N) N := by
+    ext p
+    rw [mem_hit,pairs,mem_filter,intervalPrimes,mem_filter]
+    unfold window
+    tauto
+  rw [good,count,he]
 
 theorem represented {N : ℕ} (h : 0 < good N) : GoldbachCircle.Represented N := by
-  classical
-  unfold good count at h
+  rw [good,count] at h
   obtain ⟨p,hp⟩ := Finset.card_pos.mp (Nat.cast_pos.mp h)
-  obtain ⟨hi,ha,hb⟩ := mem_filter.mp hp
+  obtain ⟨hi,ha,hb⟩ := mem_hit.mp hp
   have h1 := (mem_Ioc.mp hi).2
   exact ⟨p,N-p,ha,hb,Nat.add_sub_of_le (by omega)⟩
 
@@ -198,7 +207,7 @@ theorem bridge_eighteen {N : ℕ} {X : ℝ} (hn : 256 ≤ N) (hx : 0 < X)
   have hle : total (intervalPrimes N) N withFive ≤ total (intervalPrimes N) N low :=
     sum_le_sum fun p _ => withFive_le (N-p)
   rw [card_pairs]
-  exact interval_criterion (by omega) hx hm ht (by linarith only [h,hle,hs,hb])
+  exact interval_criterion (by omega) hx hm ht (by linarith only [h,hle,hs,hb,hx])
 
 theorem low_support {n : ℕ} (h : low n ≠ 0) :
     Squarefree n ∧ (degree n = 2 ∨ degree n = 3) ∧ ¬ n.Prime := by
@@ -265,7 +274,7 @@ theorem three_by_four {N : ℕ} {X : ℝ} (hn : 256 ≤ N) (hx : 0 < X)
     (hprod : 9895 * X ≤ 1000 * productThree N) :
     GoldbachCircle.Represented N ∧ X ≤ 100 * good N := by
   have hz : X ≤ 100 * good N := by
-    linarith only [bound_three hn,hrough,hloss,hmixed,hprod]
+    linarith only [bound_three hn,hrough,hloss,hmixed,hprod,hx]
   exact ⟨represented (by linarith only [hx,hz]),hz⟩
 
 end GoldbachProducts
@@ -295,6 +304,7 @@ theorem all_even (N₀ : ℕ) (X : ℕ → ℝ) (hstart : 256 ≤ N₀)
 end GoldbachProducts
 end
 
+#print axioms GoldbachProducts.mem_hit
 #print axioms GoldbachProducts.block_composite
 #print axioms GoldbachProducts.count_nonneg
 #print axioms GoldbachProducts.count_mono
