@@ -36,6 +36,6 @@ jobs:
           sha256sum Goldbach13.lean Goldbach14.lean
           cp Goldbach13.lean Goldbach14.lean mathlib/
           cd mathlib
-          lake env lean --trust=0 -j1 -DwarningAsError=true -o Goldbach13.olean Goldbach13.lean | tee ../lean.log
-          lake env bash -c 'LEAN_PATH=".:$LEAN_PATH" lean --trust=0 -j1 -DwarningAsError=true Goldbach14.lean' | tee -a ../lean.log
+          lake env lean --trust=0 -j1 -DwarningAsError=true -o .lake/build/lib/lean/Goldbach13.olean Goldbach13.lean | tee ../lean.log
+          lake env lean --trust=0 -j1 -DwarningAsError=true Goldbach14.lean | tee -a ../lean.log
           ! grep -E 'sorryAx|Lean.ofReduceBool|Lean.trustCompiler' ../lean.log
