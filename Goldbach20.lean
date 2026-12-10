@@ -336,6 +336,57 @@ theorem full24_test {N : ℕ} {X : ℝ} (hn : 256 ≤ N) (hx : 0 < X)
 end GoldbachBalance
 end
 
+noncomputable section
+namespace GoldbachBalance
+open Finset
+set_option autoImplicit false
+
+/-- A normalized linear combination of two-parameter products has
+    the form (ac + s ad + r bc + t bd) at feature pairs (a,b),(c,d).
+    The inputs below test positivity at only three pairs of feature values. -/
+def bil (r s t a b c d : ℝ) := a*c + s*a*d + r*b*c + t*b*d
+
+theorem bil_expansion {ι : Type*} (S : Finset ι) (w u v : ι → ℝ)
+    (hw : ∑ i ∈ S, w i = 1) (a b c d : ℝ) :
+    ∑ i ∈ S, w i * ((a + u i*b)*(c + v i*d)) =
+    bil (∑ i ∈ S, w i*u i) (∑ i ∈ S, w i*v i) (∑ i ∈ S, w i*u i*v i) a b c d := by
+  have h : ∑ i ∈ S, w i * ((a + u i*b)*(c + v i*d)) =
+      ∑ i ∈ S, (w i*(a*c) + w i*v i*(a*d) + w i*u i*(b*c) + w i*u i*v i*(b*d)) := by
+    apply sum_congr rfl
+    intro i _
+    ring
+  rw [h]
+  simp only [sum_add_distrib, ← sum_mul,hw,one_mul,bil]
+  ring
+
+theorem bil_offset {ι : Type*} (S : Finset ι) (w u v : ι → ℝ) :
+    ∑ i ∈ S, w i * (u i*v i - u i - v i) =
+      (∑ i ∈ S, w i*u i*v i) - (∑ i ∈ S, w i*u i) - ∑ i ∈ S, w i*v i := by
+  rw [← sum_sub_distrib,← sum_sub_distrib]
+  apply sum_congr rfl
+  intro i _
+  ring
+
+theorem positivity_barrier {r s t x y u v ε : ℝ}
+    (he : 0 ≤ ε) (hu : ε ≤ 1) (hx : |x - 4| ≤ ε) (hy : |y - 4| ≤ ε)
+    (h1 : 4 - ε ≤ u) (h2 : 4 - ε ≤ v)
+    (h3 : 0 ≤ bil r s t (-u) 1 1 0) (h4 : 0 ≤ bil r s t 1 0 (-v) 1)
+    (h5 : 0 ≤ bil r s t (-x) 1 (-y) 1) :
+    8 - 6*ε - 3*ε^2 ≤ t - r - s := by
+  unfold bil at h3 h4 h5
+  rw [abs_le] at hx hy
+  have hr : 4 - ε ≤ r := by linarith only [h1,h3]
+  have hs : 4 - ε ≤ s := by linarith only [h2,h4]
+  have ha := mul_nonneg (sub_nonneg.mpr hr) (show 0 ≤ y-1 by linarith)
+  have hb := mul_nonneg (sub_nonneg.mpr hs) (show 0 ≤ x-1 by linarith)
+  have hc := mul_le_mul (show x-(4-ε) ≤ 2*ε by linarith)
+    (show y-(4-ε) ≤ 2*ε by linarith) (show 0 ≤ y-(4-ε) by linarith)
+    (show 0 ≤ 2*ε by linarith only [he])
+  linarith only [ha,hb,hc,h5]
+
+end GoldbachBalance
+end
+
 #print axioms GoldbachBalance.exact_switch
 #print axioms GoldbachBalance.exact_difference
 #print axioms GoldbachBalance.tail_control
@@ -362,3 +413,6 @@ end
 #print axioms GoldbachBalance.full_difference
 #print axioms GoldbachBalance.full_band
 #print axioms GoldbachBalance.full24_test
+#print axioms GoldbachBalance.bil_expansion
+#print axioms GoldbachBalance.bil_offset
+#print axioms GoldbachBalance.positivity_barrier
