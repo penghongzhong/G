@@ -1,0 +1,268 @@
+import Goldbach19
+
+/- Exact finite two-sided comparison and its analytic inputs. -/
+noncomputable section
+namespace GoldbachBalance
+open Finset GoldbachProducts
+set_option autoImplicit false
+
+def D (N : ℕ) : ℝ := products N 8 9 4 4
+def A (N : ℕ) : ℝ := leftRough N 8
+def B (N : ℕ) : ℝ := mixed N 8 9 4
+def C (N : ℕ) : ℝ := loss N 8 4
+def E (N : ℕ) : ℝ := count N (extra N 9 4) (block N 8 4)
+def Eupper (N : ℕ) : ℝ := count N (extra N 9 4) (rough N 8)
+
+theorem exact_switch {N : ℕ} (hn : 256 ≤ N) :
+    B N = count N Nat.Prime (block N 8 4) + D N + E N := by
+  classical
+  unfold B mixed D products E
+  simp only [count_sum,← sum_add_distrib]
+  apply sum_congr rfl
+  intro p hi
+  by_cases hp : p.Prime
+  · have hb : ¬block N 9 4 p := fun h => block_composite h hp
+    have hr := prime_rough hp (window_large hn hi (by decide : 2 ≤ 9)).1
+    simp [hp,hb,hr,extra]
+  · by_cases hb : block N 9 4 p
+    · simp [hp,hb,hb.1,extra]
+    · simp [hp,hb,extra]
+
+theorem exact_difference {N : ℕ} (hn : 256 ≤ N) :
+    D N - good N = B N - A N + C N - E N := by
+  have h := sum_split (N:=N) (s:=8) (k:=4)
+    (fun _ hi _ => (window_large hn hi (by decide : 2 ≤ 8)).2)
+  unfold A C
+  linarith only [h,exact_switch hn]
+
+theorem tail_control (N : ℕ) : 0 ≤ E N ∧ E N ≤ Eupper N :=
+  ⟨count_nonneg _ _ _,count_mono fun _ _ ha hb => ⟨ha,hb.1⟩⟩
+
+theorem comparison {N : ℕ} (hn : 256 ≤ N) :
+    B N - A N - Eupper N ≤ D N - good N ∧
+    D N - good N ≤ B N - A N + C N := by
+  have hc : 0 ≤ C N := count_nonneg _ _ _
+  obtain ⟨he,hu⟩ := tail_control N
+  rw [exact_difference hn]
+  constructor <;> linarith only [hc,he,hu]
+
+/-- The two lower estimates and four upper estimates must be supplied. -/
+theorem band {N : ℕ} {X a b : ℝ} (hn : 256 ≤ N)
+    (ha : a * X ≤ A N) (ha' : A N ≤ b * X)
+    (hb : 173939 * X ≤ 10000 * B N)
+    (hb' : 10000 * B N ≤ 176195 * X)
+    (hc : 10000 * C N ≤ 1093 * X)
+    (he : 10000 * Eupper N ≤ 2783 * X) :
+    (171156 - 10000*b)*X ≤ 10000*(D N - good N) ∧
+    10000*(D N - good N) ≤ (177288 - 10000*a)*X := by
+  obtain ⟨hl,hu⟩ := comparison hn
+  constructor <;> linarith only [hl,hu,ha,ha',hb,hb',hc,he]
+
+theorem band_of_estimates {N : ℕ} {X : ℝ} (hn : 256 ≤ N) (hx : 0 < X)
+    (ha : 4458144 * X ≤ 1000000 * A N) (ha' : 1000000 * A N ≤ 4527172 * X)
+    (hb : 17394280 * X ≤ 1000000 * B N)
+    (hb' : 1000000 * B N ≤ 17619443 * X)
+    (hc : 1000000 * C N ≤ 109230 * X)
+    (he : 1000000 * Eupper N ≤ 278181 * X) :
+    1258892 * X ≤ 100000 * (D N - good N) ∧
+    100000 * (D N - good N) ≤ 1327053 * X ∧ 1258892 * X ≤ 100000 * D N := by
+  obtain ⟨hl,hu⟩ := comparison hn
+  have hg : 0 ≤ good N := count_nonneg _ _ _
+  refine ⟨?_,?_,?_⟩ <;> linarith only [hl,hu,ha,ha',hb,hb',hc,he,hg,hx]
+
+theorem product_test {N : ℕ} {X : ℝ} (hn : 256 ≤ N) (hx : 0 < X)
+    (ha : 4458144 * X ≤ 1000000 * A N)
+    (hb : 1000000 * B N ≤ 17619443 * X)
+    (hc : 1000000 * C N ≤ 109230 * X)
+    (hd : 13271 * X ≤ 1000 * D N) :
+    GoldbachCircle.Represented N ∧ 47 * X ≤ 100000 * good N := by
+  have hg : 47 * X ≤ 100000 * good N := by
+    linarith only [(comparison hn).2,ha,hb,hc,hd,hx]
+  exact ⟨represented (by linarith only [hg,hx]),hg⟩
+
+end GoldbachBalance
+end
+
+noncomputable section
+namespace GoldbachBalance
+open Finset GoldbachProducts GoldbachParity
+set_option autoImplicit false
+
+/-- A signed divisor polynomial; for squarefree r this is a product
+    of local factors 1 - p * 1_{p | n}. -/
+def kernel (r n : ℕ) : ℝ :=
+  ∑ d ∈ r.divisors, if d ∣ n then mob d * (d : ℝ) else 0
+
+def denom (S : Finset ℕ) : ℝ := ∑ r ∈ S, (Nat.totient r : ℝ)⁻¹
+def raw (S : Finset ℕ) (n : ℕ) : ℝ :=
+  ((∑ r ∈ S, (Nat.totient r : ℝ)⁻¹ * kernel r n) / denom S)^2
+
+def clean (w n : ℕ) : Prop := ∀ p : ℕ, p.Prime → p ∣ n → w < p
+def tilt (K V a : ℝ) (n : ℕ) := (a / (V * Real.log n) - K) / (1 - K)
+def mix (t y : ℝ) : ℝ := (1-t)*y+t
+def model (w : ℕ) (S : Finset ℕ) (V a : ℝ) (n : ℕ) : ℝ := by
+  classical
+  exact if clean w n then mix (tilt (denom S)⁻¹ V a n) (raw S n) else 0
+
+def prime (n : ℕ) : ℝ := if n.Prime then 1 else 0
+def rest (F : ℕ → ℝ) (n : ℕ) := if n.Prime then 0 else F n
+def agrees (N : ℕ) (F : ℕ → ℝ) : Prop :=
+  ∀ p : ℕ, N/16 < p → p.Prime → F p = 1
+
+theorem kernel_at_prime {r p : ℕ} (hr : 0 < r) (hp : p.Prime) (hlt : r < p) :
+    kernel r p = 1 := by
+  unfold kernel
+  rw [sum_eq_single_of_mem 1 (Nat.mem_divisors.mpr ⟨one_dvd _,hr.ne'⟩)]
+  · simp [mob]
+  intro d hd hn
+  have he : ¬ d ∣ p := by
+    intro h
+    rcases (Nat.dvd_prime hp).mp h with h1|h1
+    · exact hn h1
+    · have hu := Nat.le_of_dvd hr (Nat.dvd_of_mem_divisors hd)
+      omega
+  exact if_neg he
+
+theorem denom_pos {S : Finset ℕ} (h : 1 ∈ S) : 0 < denom S := by
+  apply sum_pos' (fun _ _ => by positivity)
+  exact ⟨1,h,by simp⟩
+
+theorem raw_at_prime {p : ℕ} {S : Finset ℕ} (hp : p.Prime)
+    (hh : 1 ∈ S) (hr : ∀ r ∈ S, 0 < r ∧ r < p) : raw S p = 1 := by
+  have he : (∑ r ∈ S, (Nat.totient r : ℝ)⁻¹ * kernel r p) = denom S := by
+    apply sum_congr rfl
+    intro r h
+    rw [kernel_at_prime (hr r h).1 hp (hr r h).2,mul_one]
+  rw [raw,he,div_self (denom_pos hh).ne',one_pow]
+
+theorem calibration {K V a : ℝ} (hk : K ≠ 1) (n : ℕ) :
+    mix (tilt K V a n) K = a / (V * Real.log n) := by
+  have h : 1-K ≠ 0 := sub_ne_zero.mpr (Ne.symm hk)
+  unfold mix tilt
+  generalize a / (V * Real.log n) = y
+  field_simp
+  <;> ring
+
+theorem model_agrees {N w : ℕ} {S : Finset ℕ} (hw : w ≤ N/16)
+    (hh : 1 ∈ S) (hr : ∀ r ∈ S, 0 < r ∧ r ≤ N/16) (V a : ℝ) :
+    agrees N (model w S V a) := by
+  intro p h hp
+  have hc : clean w p := by
+    intro r h1 h2
+    rcases (Nat.dvd_prime hp).mp h2 with he|he
+    · exact (h1.ne_one he).elim
+    · omega
+  have hs : ∀ r ∈ S, 0 < r ∧ r < p :=
+    fun r h1 => ⟨(hr r h1).1,lt_of_le_of_lt (hr r h1).2 h⟩
+  rw [model,if_pos hc,raw_at_prime hp hh hs,mix]
+  ring
+
+theorem rest_prime (F : ℕ → ℝ) {n : ℕ} (hp : n.Prime) : rest F n = 0 :=
+  if_pos hp
+
+theorem rest_eq {N n : ℕ} {F : ℕ → ℝ} (hf : agrees N F) (hn : N/16 < n) :
+    rest F n = F n - prime n := by
+  by_cases hp : n.Prime
+  · simp [rest,prime,hp,hf n hn hp]
+  · simp [rest,prime,hp]
+
+theorem rest_nonneg {w n : ℕ} {S : Finset ℕ} {V a : ℝ}
+    (hl : 0 ≤ tilt (denom S)⁻¹ V a n) (hu : tilt (denom S)⁻¹ V a n ≤ 1) :
+    0 ≤ rest (model w S V a) n := by
+  classical
+  unfold rest model
+  split
+  · exact le_rfl
+  split
+  · exact add_nonneg (mul_nonneg (sub_nonneg.mpr hu) (sq_nonneg _)) hl
+  · exact le_rfl
+
+end GoldbachBalance
+end
+
+noncomputable section
+namespace GoldbachBalance
+open Finset GoldbachProducts
+set_option autoImplicit false
+
+def corr (N : ℕ) (f g : ℕ → ℝ) : ℝ :=
+  ∑ p ∈ window N, f p * g (N-p)
+
+theorem prime_corr (N : ℕ) : corr N prime prime = good N := by
+  classical
+  rw [good,count_sum,corr]
+  apply sum_congr rfl
+  intro p _
+  by_cases hp : p.Prime <;> by_cases hq : (N-p).Prime <;> simp [prime,hp,hq]
+
+theorem transfer {N : ℕ} {F G : ℕ → ℝ} (hf : agrees N F) (hg : agrees N G) :
+    corr N (rest F) (rest G) =
+      corr N F G - corr N prime G - corr N F prime + good N := by
+  rw [← prime_corr]
+  unfold corr
+  rw [← sum_sub_distrib,← sum_sub_distrib,← sum_add_distrib]
+  apply sum_congr rfl
+  intro p hp
+  obtain ⟨h1,h2⟩ := mem_Ioc.mp hp
+  have h3 : N/16 < N-p := by omega
+  rw [rest_eq hf h1,rest_eq hg h3]
+  ring
+
+theorem transfer_error {N : ℕ} {F G : ℕ → ℝ} {a b X ε : ℝ}
+    (hf : agrees N F) (hg : agrees N G)
+    (h1 : |corr N F G - a*b*X| ≤ ε)
+    (h2 : |corr N prime G - b*X| ≤ ε)
+    (h3 : |corr N F prime - a*X| ≤ ε) :
+    |corr N (rest F) (rest G) - ((a*b-a-b)*X + good N)| ≤ 3*ε := by
+  rw [transfer hf hg]
+  rw [abs_le] at h1 h2 h3 ⊢
+  constructor <;> linarith
+
+theorem criterion {N : ℕ} {F G : ℕ → ℝ} {a b X ε : ℝ}
+    (hf : agrees N F) (hg : agrees N G)
+    (h1 : |corr N F G - a*b*X| ≤ ε)
+    (h2 : |corr N prime G - b*X| ≤ ε)
+    (h3 : |corr N F prime - a*X| ≤ ε)
+    (h4 : (a*b-a-b)*X + 3*ε < corr N (rest F) (rest G)) :
+    GoldbachCircle.Represented N := by
+  have hu := (abs_le.mp (transfer_error hf hg h1 h2 h3)).2
+  apply represented
+  linarith only [hu,h4]
+
+theorem signed_model {N w : ℕ} {S : Finset ℕ} {V X ε : ℝ}
+    (hw : w ≤ N/16) (hh : 1 ∈ S) (hr : ∀ r ∈ S, 0 < r ∧ r ≤ N/16)
+    (h1 : |corr N (model w S V 2) (model w S V 2) - 4*X| ≤ ε)
+    (h2 : |corr N prime (model w S V 2) - 2*X| ≤ ε)
+    (h3 : |corr N (model w S V 2) prime - 2*X| ≤ ε) :
+    |corr N (rest (model w S V 2)) (rest (model w S V 2)) - good N| ≤ 3*ε := by
+  have hf := model_agrees hw hh hr V 2
+  have h1' : |corr N (model w S V 2) (model w S V 2) - 2*2*X| ≤ ε := by
+    norm_num
+    exact h1
+  have h := transfer_error hf hf h1' h2 h3
+  norm_num at h
+  exact h
+
+end GoldbachBalance
+end
+
+#print axioms GoldbachBalance.exact_switch
+#print axioms GoldbachBalance.exact_difference
+#print axioms GoldbachBalance.tail_control
+#print axioms GoldbachBalance.comparison
+#print axioms GoldbachBalance.band
+#print axioms GoldbachBalance.band_of_estimates
+#print axioms GoldbachBalance.product_test
+#print axioms GoldbachBalance.kernel_at_prime
+#print axioms GoldbachBalance.denom_pos
+#print axioms GoldbachBalance.raw_at_prime
+#print axioms GoldbachBalance.calibration
+#print axioms GoldbachBalance.model_agrees
+#print axioms GoldbachBalance.rest_prime
+#print axioms GoldbachBalance.rest_eq
+#print axioms GoldbachBalance.rest_nonneg
+#print axioms GoldbachBalance.prime_corr
+#print axioms GoldbachBalance.transfer
+#print axioms GoldbachBalance.transfer_error
+#print axioms GoldbachBalance.criterion
+#print axioms GoldbachBalance.signed_model
