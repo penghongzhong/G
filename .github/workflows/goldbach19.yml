@@ -1,0 +1,43 @@
+name: Check composite pair bounds
+on:
+  push:
+    paths:
+      - 'Goldbach19.lean'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare pinned mathlib and Lean
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          export PATH="$HOME/.elan/bin:$PATH"
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          git init mathlib
+          cd mathlib
+          git fetch --depth=1 https://github.com/leanprover-community/mathlib4.git c44e0c8ee63ca166450922a373c7409c5d26b00b
+          git checkout --detach FETCH_HEAD
+          lean --version
+          lake exe cache get
+      - name: Check partial results
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha256sum Goldbach16.lean Goldbach17.lean Goldbach18.lean Goldbach19.lean
+          cp Goldbach16.lean Goldbach17.lean Goldbach18.lean Goldbach19.lean mathlib/
+          cd mathlib
+          lake env lean --trust=0 -j1 -DwarningAsError=true -o .lake/build/lib/lean/Goldbach16.olean Goldbach16.lean | tee ../base.log
+          lake env lean --trust=0 -j1 -DwarningAsError=true -o .lake/build/lib/lean/Goldbach17.olean Goldbach17.lean | tee ../middle.log
+          lake env lean --trust=0 -j1 -DwarningAsError=true -o .lake/build/lib/lean/Goldbach18.olean Goldbach18.lean | tee ../quad.log
+          lake env lean --trust=0 -j1 -DwarningAsError=true Goldbach19.lean | tee ../lean.log
+          ! grep -E 'sorryAx|Lean.ofReduceBool|Lean.trustCompiler' ../lean.log ../middle.log ../base.log ../quad.log
