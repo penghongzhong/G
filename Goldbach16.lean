@@ -499,6 +499,7 @@ theorem residue_fold (hχ : ∀ a b : G, χ (a*b) = χ a * χ b)
   simp_rw [hloc]
   rw [sum_add_distrib,sum_add_distrib,← mul_sum,← mul_sum,hz,he]
   simp [nsmul_eq_mul]
+  ring
 
 theorem three_residue_fold (hχ : ∀ a b : G, χ (a*b) = χ a * χ b)
     (hz : ∑ a : G, χ a = 0) (z : G) (A B C : ℝ) :
@@ -523,6 +524,122 @@ end
 #print axioms reflected_loss
 #print axioms residue_fold
 #print axioms three_residue_fold
+end GoldbachCircle
+end
+
+/- Cut off frequencies at which one of the two prime sums is small.
+   Only a lower bound on the signed coefficient on the remainder is needed. -/
+noncomputable section
+namespace GoldbachCircle
+open MeasureTheory Finset
+set_option autoImplicit false
+
+theorem low_arc {P Q : Finset ℕ} (n : ℕ) {S : Set ℝ} (hS : MeasurableSet S)
+    {σ t : ℝ} (ht : 0 < t) (hs : ∀ x ∈ S, ‖wave P x‖ ≤ σ)
+    (hgap : σ^2*Q.card < t^2) : -t < arc n P Q S := by
+  by_contra! h
+  have h' := negative_arc_bound P Q {n} hS ht.le hs (by simpa using h)
+  simp only [card_singleton,Nat.cast_one,one_mul] at h'
+  exact (not_le_of_gt hgap) h'
+
+theorem arc_comm (n : ℕ) (P Q : Finset ℕ) (S : Set ℝ) :
+    arc n P Q S = arc n Q P S := by
+  have h : integrand n P Q = integrand n Q P := by
+    funext x
+    unfold integrand
+    rw [mul_comm (wave P x)]
+  rw [arc,arc,h]
+
+theorem arc_remove (n : ℕ) (P Q : Finset ℕ) {S U : Set ℝ} (hs : MeasurableSet S)
+    (hu : MeasurableSet U) :
+    arc n P Q (S ∩ U) + arc n P Q (S \ U) = arc n P Q S := by
+  have h : Disjoint (S ∩ U) (S \ U) := Set.disjoint_left.mpr (fun _ ha hb => hb.2 ha.2)
+  have he : (S ∩ U) ∪ (S \ U) = S := by ext x; simp; tauto
+  unfold arc
+  rw [← Complex.add_re, ← setIntegral_union h (hs.diff hu)
+    (integrand_integrable n P Q).integrableOn (integrand_integrable n P Q).integrableOn, he]
+
+def jointLarge (P Q : Finset ℕ) (T : Set ℝ) (u v : ℝ) : Set ℝ :=
+  {x ∈ T | u < ‖wave P x‖ ∧ v < ‖wave Q x‖}
+
+theorem obstruction_localized {P Q : Finset ℕ} {n : ℕ} {S : Set ℝ} (hS : MeasurableSet S)
+    (hp : ∀ p ∈ P, p.Prime) (hq : ∀ q ∈ Q, q.Prime)
+    {u v t : ℝ} (ht : 0 < t)
+    (hu : u^2*Q.card < t^2) (hv : v^2*P.card < t^2)
+    (hmain : 4*t ≤ arc n P Q S) (hbad : ¬ Represented n) :
+    arc n P Q (jointLarge P Q Sᶜ u v) < -(2*t) := by
+  let U := {x | ‖wave P x‖ ≤ u}
+  let V := {x | ‖wave Q x‖ ≤ v}
+  have hU : MeasurableSet U := isClosed_le (wave_continuous P).norm continuous_const |>.measurableSet
+  have hV : MeasurableSet V := isClosed_le (wave_continuous Q).norm continuous_const |>.measurableSet
+  have h1 : -t < arc n P Q (Sᶜ ∩ U) :=
+    low_arc n (hS.compl.inter hU) ht (fun _ hx => hx.2) hu
+  have h2 : -t < arc n P Q ((Sᶜ \ U) ∩ V) := by
+    rw [arc_comm]
+    exact low_arc n ((hS.compl.diff hU).inter hV) ht (fun _ hx => hx.2) hv
+  have he : jointLarge P Q Sᶜ u v = (Sᶜ \ U) \ V := by
+    ext x
+    simp [jointLarge,U,V,and_assoc]
+  rw [he]
+  linarith only [arc_remove n P Q hS.compl hU,arc_remove n P Q (hS.compl.diff hU) hV,
+    no_pair_minor P Q hS hp hq hbad,hmain,h1,h2]
+
+theorem jointLarge_sufficient {P Q : Finset ℕ} {n : ℕ} {S : Set ℝ} (hS : MeasurableSet S)
+    (hp : ∀ p ∈ P, p.Prime) (hq : ∀ q ∈ Q, q.Prime)
+    {u v t : ℝ} (ht : 0 < t)
+    (hu : u^2*Q.card < t^2) (hv : v^2*P.card < t^2)
+    (hmain : 4*t ≤ arc n P Q S)
+    (hsigned : -(2*t) ≤ arc n P Q (jointLarge P Q Sᶜ u v)) :
+    ∃ p q : ℕ, p.Prime ∧ q.Prime ∧ p+q=n := by
+  by_contra h
+  exact (not_lt_of_ge hsigned) (obstruction_localized hS hp hq ht hu hv hmain h)
+
+#print axioms low_arc
+#print axioms arc_remove
+#print axioms obstruction_localized
+#print axioms jointLarge_sufficient
+end GoldbachCircle
+end
+
+noncomputable section
+namespace GoldbachCircle
+open MeasureTheory Finset
+set_option autoImplicit false
+
+theorem supremum_floor {P : Finset ℕ} {S : Set ℝ} (hS : MeasurableSet S)
+    {σ : ℝ} (hs : ∀ x ∈ Sᶜ, ‖wave P x‖ ≤ σ)
+    (hbig : (∫ x in S, ‖wave P x‖^2 ∂unitInterval) ≤ (P.card:ℝ) / 2) :
+    (P.card:ℝ) / 2 ≤ σ^2 := by
+  have hμ : IsProbabilityMeasure unitInterval := by
+    constructor
+    simp [unitInterval,Real.volume_Ioc]
+  have hpiece : (∫ x in Sᶜ, ‖wave P x‖^2 ∂unitInterval) ≤ σ^2 := by
+    have hc : Integrable (fun _ : ℝ => σ^2) unitInterval := integrable_const _
+    calc
+      _ ≤ ∫ _x in Sᶜ, σ^2 ∂unitInterval := by
+        apply setIntegral_mono_on (wave_integrable P).integrableOn hc.integrableOn hS.compl
+        intro x hx
+        exact pow_le_pow_left₀ (norm_nonneg _) (hs x hx) 2
+      _ ≤ ∫ _x, σ^2 ∂unitInterval := setIntegral_le_integral hc
+            (Filter.Eventually.of_forall fun _ => sq_nonneg _)
+      _ = _ := by simp
+  have hall := integral_add_compl hS (wave_integrable P)
+  rw [wave_energy] at hall
+  linarith only [hall,hpiece,hbig]
+
+theorem packet_strict {r : ℕ} [NeZero r] {N : ℕ} (he : Even N)
+    {A B : ZMod r → ℝ} {δ : ℝ}
+    (hd : 0 < δ) (ha : ∀ b, 0 ≤ A b) (hb : ∀ b, 0 ≤ B b)
+    (hua : ∀ b, IsUnit b → δ ≤ A b) (hub : ∀ b, IsUnit b → δ ≤ B b) :
+    0 < (packet (N : ZMod r) A B).re := by
+  have hu : 0 < ((unitsAt (N : ZMod r)).card : ℝ) := by
+    exact_mod_cast even_unitsAt_pos r he
+  have hr : (0:ℝ) < r := by exact_mod_cast NeZero.pos r
+  exact lt_of_lt_of_le (mul_pos (mul_pos hr hu) (sq_pos_of_pos hd))
+    (packet_lower _ hd.le ha hb hua hub)
+
+#print axioms supremum_floor
+#print axioms packet_strict
 end GoldbachCircle
 end
 
