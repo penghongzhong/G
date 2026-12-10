@@ -215,12 +215,12 @@ theorem posSq_deriv (x : ℝ) : HasDerivAt posSq (2 * max x 0) x := by
   · subst x
     rw [max_self,mul_zero]
     have hl : HasDerivWithinAt posSq 0 (Set.Iic 0) 0 := by
-      apply hn.hasDerivWithinAt.congr_of_mem _ Set.self_mem_Iic
+      apply hn.hasDerivWithinAt.congr_of_mem _ (Set.mem_Iic.mpr le_rfl)
       intro y hy
       simp [posSq,max_eq_right (Set.mem_Iic.mp hy)]
     have hr : HasDerivWithinAt posSq 0 (Set.Ici 0) 0 := by
       rw [mul_zero] at hp
-      apply hp.hasDerivWithinAt.congr_of_mem _ Set.self_mem_Ici
+      apply hp.hasDerivWithinAt.congr_of_mem _ (Set.mem_Ici.mpr le_rfl)
       intro y hy
       simp [posSq,max_eq_left (Set.mem_Ici.mp hy)]
     exact hasDerivWithinAt_univ.mp (by simpa only [Set.Iic_union_Ici] using hl.union hr)
@@ -281,6 +281,173 @@ theorem triple_nonneg {a b c : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b) (hc : 0 ≤ c)
 end GoldbachQuadratic
 end
 
+noncomputable section
+namespace GoldbachQuadratic
+open Finset ArithmeticFunction GoldbachParity
+set_option autoImplicit false
+
+theorem triple_form {n : ℕ} (hs : Squarefree n) (hc : degree n = 3) :
+    ∃ a b c : ℝ, 0 ≤ a ∧ 0 ≤ b ∧ 0 ≤ c ∧ Real.log n = a+b+c ∧
+      ∀ x, weight posSq n x = triple a b c x := by
+  obtain ⟨p,m,hp,hm,hmc,rfl⟩ := peel (k:=2) hs hc
+  obtain ⟨r,t,hr,_,htc,rfl⟩ := peel hm hmc
+  have ht := degree_one htc
+  refine ⟨Real.log t,Real.log r,Real.log p,
+    Real.log_nonneg (Nat.one_le_cast.mpr ht.one_lt.le),
+    Real.log_nonneg (Nat.one_le_cast.mpr hr.one_lt.le),
+    Real.log_nonneg (Nat.one_le_cast.mpr hp.one_lt.le),?_,?_⟩
+  · rw [Nat.cast_mul,Real.log_mul (Nat.cast_ne_zero.mpr hp.ne_zero)
+      (Nat.cast_ne_zero.mpr (mul_ne_zero hr.ne_zero ht.ne_zero)),Nat.cast_mul,
+      Real.log_mul (Nat.cast_ne_zero.mpr hr.ne_zero) (Nat.cast_ne_zero.mpr ht.ne_zero)]
+    ring
+  intro x
+  simp only [weight_peel _ hp hs,weight_peel _ hr hm,prime_weight _ ht,triple,second]
+
+theorem three_score {n : ℕ} (hs : Squarefree n) (hc : degree n = 3) :
+    0 ≤ score n := by
+  obtain ⟨a,b,c,ha,hb,hc',_,h⟩ := triple_form hs hc
+  unfold score
+  rw [h]
+  exact triple_nonneg ha hb hc' _
+
+theorem five_shape {a b c d e x : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b) (hc : 0 ≤ c)
+    (hd : 0 ≤ d) (he : 0 ≤ e) (hx : 2*x = a+b+c+d+e) :
+    triple a b c x - triple a b c (x-d) -
+      (triple a b c (x-e) - triple a b c (x-e-d)) ≤ 0 := by
+  have h := triple_anti ha hb hc
+  have h1 : x-e-d = a+b+c-x := by linarith
+  have h2 : x-e = a+b+c-(x-d) := by linarith
+  have h3 : x-d = a+b+c-(x-e) := by linarith
+  have h4 : x ∈ Set.Ici ((a+b+c)/2) := by rw [Set.mem_Ici]; linarith
+  rw [h1,triple_symm]
+  rcases le_total d e with hde|hde
+  · have hm : x-d ∈ Set.Ici ((a+b+c)/2) := by rw [Set.mem_Ici]; linarith
+    rw [h2,triple_symm]
+    linarith only [h hm h4 (sub_le_self x hd)]
+  · have hm : x-e ∈ Set.Ici ((a+b+c)/2) := by rw [Set.mem_Ici]; linarith
+    rw [h3,triple_symm]
+    linarith only [h hm h4 (sub_le_self x he)]
+
+theorem five_score {n : ℕ} (hs : Squarefree n) (hc : degree n = 5) :
+    score n ≤ 0 := by
+  obtain ⟨p,m,hp,hm,hmc,rfl⟩ := peel (k:=4) hs hc
+  obtain ⟨r,t,hr,ht,htc,rfl⟩ := peel hm hmc
+  obtain ⟨a,b,c,ha,hb,hc',hl,h⟩ := triple_form ht htc
+  unfold score
+  simp only [weight_peel _ hp hs,weight_peel _ hr hm,h]
+  apply five_shape ha hb hc' (Real.log_nonneg (Nat.one_le_cast.mpr hr.one_lt.le))
+    (Real.log_nonneg (Nat.one_le_cast.mpr hp.one_lt.le))
+  unfold mid
+  rw [Nat.cast_mul,Real.log_mul (Nat.cast_ne_zero.mpr hp.ne_zero)
+    (Nat.cast_ne_zero.mpr hm.ne_zero),Nat.cast_mul,
+    Real.log_mul (Nat.cast_ne_zero.mpr hr.ne_zero) (Nat.cast_ne_zero.mpr ht.ne_zero),hl]
+  ring
+
+end GoldbachQuadratic
+end
+
+noncomputable section
+namespace GoldbachQuadratic
+open Finset ArithmeticFunction GoldbachParity
+set_option autoImplicit false
+
+def mass (n : ℕ) : ℝ := (mob n)^2 * score n
+def low (n : ℕ) : ℝ := if degree n = 2 ∨ degree n = 3 then mass n else 0
+def high (n : ℕ) : ℝ :=
+  if 7 ≤ degree n ∧ ¬Even (degree n) then max (mass n) 0 else 0
+def primePart (n : ℕ) : ℝ := if n.Prime then (Real.log n)^2/4 else 0
+
+theorem mass_eq {n : ℕ} (hs : Squarefree n) : mass n = score n := by
+  have hm : (mob n)^2 = 1 := by
+    unfold mob
+    exact_mod_cast moebius_sq_eq_one_of_squarefree hs
+  rw [mass,hm,one_mul]
+
+theorem mass_prime {n : ℕ} (hp : n.Prime) :
+    mass n = (Real.log n)^2/4 := by rw [mass_eq hp.squarefree,prime_score hp]
+
+theorem low_nonneg (n : ℕ) : 0 ≤ low n := by
+  unfold low
+  split
+  next h =>
+    by_cases hs : Squarefree n
+    · rw [mass_eq hs]
+      rcases h with h|h
+      · obtain ⟨p,m,hp,_,hm,rfl⟩ := peel (k:=1) hs h
+        have hr := degree_one hm
+        rw [semi_score hp hr hs]
+        exact mul_nonneg (Real.log_nonneg (Nat.one_le_cast.mpr hp.one_lt.le))
+          (Real.log_nonneg (Nat.one_le_cast.mpr hr.one_lt.le))
+      · exact three_score hs h
+    · simp [mass,mob,moebius_eq_zero_of_not_squarefree hs]
+  next => exact le_rfl
+
+theorem high_nonneg (n : ℕ) : 0 ≤ high n := by
+  unfold high
+  split
+  · exact le_max_right _ _
+  · exact le_rfl
+
+theorem mass_upper {n : ℕ} (hn : 2 ≤ n) :
+    mass n ≤ primePart n + low n + high n := by
+  have hp0 : 0 ≤ primePart n := by unfold primePart; split <;> positivity
+  have hlow := low_nonneg n
+  have hhigh := high_nonneg n
+  by_cases hs : Squarefree n
+  · by_cases hp : n.Prime
+    · rw [mass_prime hp,primePart,if_pos hp]
+      linarith only [hlow,hhigh]
+    have h0 : degree n ≠ 0 := by
+      intro h
+      unfold degree at h
+      rw [cardFactors_apply,List.length_eq_zero_iff] at h
+      have he := Nat.prod_primeFactorsList (by omega : n ≠ 0)
+      rw [h,List.prod_nil] at he
+      omega
+    have h1 : degree n ≠ 1 := fun h => hp (degree_one h)
+    by_cases h23 : degree n = 2 ∨ degree n = 3
+    · rw [low,if_pos h23]
+      linarith only [hp0,hhigh]
+    by_cases he : Even (degree n)
+    · rw [mass_eq hs, even_zero hs he (by omega)]
+      exact add_nonneg (add_nonneg hp0 hlow) hhigh
+    by_cases h5 : degree n = 5
+    · rw [mass_eq hs]
+      exact (five_score hs h5).trans (add_nonneg (add_nonneg hp0 hlow) hhigh)
+    have h4 : degree n ≠ 4 := fun h => he (by rw [h]; exact ⟨2,rfl⟩)
+    have h6 : degree n ≠ 6 := fun h => he (by rw [h]; exact ⟨3,rfl⟩)
+    rw [high,if_pos (And.intro (by omega : 7 ≤ degree n) he)]
+    exact (le_max_left _ _).trans (le_add_of_nonneg_left (add_nonneg hp0 hlow))
+  · have h : mass n = 0 := by simp [mass,mob,moebius_eq_zero_of_not_squarefree hs]
+    rw [h]
+    exact add_nonneg (add_nonneg hp0 hlow) hhigh
+
+def total (P : Finset ℕ) (N : ℕ) (f : ℕ → ℝ) := ∑ p ∈ P, f (N-p)
+
+theorem total_upper {P : Finset ℕ} {N : ℕ} (hP : ∀ p ∈ P, p+2 ≤ N) :
+    total P N mass ≤ total P N primePart + total P N low + total P N high := by
+  unfold total
+  rw [← sum_add_distrib,← sum_add_distrib]
+  exact sum_le_sum fun p h => mass_upper (by have := hP p h; omega)
+
+theorem quadratic_sufficient {P : Finset ℕ} {N : ℕ}
+    (hP : ∀ p ∈ P, p.Prime ∧ p+2 ≤ N)
+    (gap : total P N low + total P N high < total P N mass) :
+    GoldbachCircle.Represented N := by
+  have hm := total_upper (P:=P) (N:=N) fun p h => (hP p h).2
+  by_contra hbad
+  have hz : total P N primePart = 0 := by
+    apply sum_eq_zero
+    intro p hp
+    obtain ⟨hprime,hle⟩ := hP p hp
+    have hn : ¬ (N-p).Prime := fun h =>
+      hbad ⟨p,N-p,hprime,h,Nat.add_sub_of_le (by omega)⟩
+    exact if_neg hn
+  linarith only [gap,hm,hz]
+
+end GoldbachQuadratic
+end
+
 #print axioms GoldbachQuadratic.weight_one
 #print axioms GoldbachQuadratic.degree_prime
 #print axioms GoldbachQuadratic.peel
@@ -304,3 +471,14 @@ end
 #print axioms GoldbachQuadratic.triple_anti
 #print axioms GoldbachQuadratic.triple_symm
 #print axioms GoldbachQuadratic.triple_nonneg
+#print axioms GoldbachQuadratic.triple_form
+#print axioms GoldbachQuadratic.three_score
+#print axioms GoldbachQuadratic.five_shape
+#print axioms GoldbachQuadratic.five_score
+#print axioms GoldbachQuadratic.mass_eq
+#print axioms GoldbachQuadratic.mass_prime
+#print axioms GoldbachQuadratic.low_nonneg
+#print axioms GoldbachQuadratic.high_nonneg
+#print axioms GoldbachQuadratic.mass_upper
+#print axioms GoldbachQuadratic.total_upper
+#print axioms GoldbachQuadratic.quadratic_sufficient
