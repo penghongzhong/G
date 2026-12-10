@@ -88,7 +88,7 @@ theorem count_integral (N : ℕ) (P Q : Finset ℕ) :
   apply sum_congr rfl
   intro e _
   have he : ((e.1 : ℤ) + e.2 - N = 0) ↔ e.1 + e.2 = N := by omega
-  rw [phase_integral, he]
+  simp only [phase_integral, he]
 
 theorem arc_split (N : ℕ) (P Q : Finset ℕ) {S : Set ℝ} (hS : MeasurableSet S) :
     arc N P Q S + arc N P Q Sᶜ = (count N P Q : ℝ) := by
@@ -169,16 +169,16 @@ theorem packet_eq (m : ZMod r) (A B : ZMod r → ℝ) :
       _ = _ := by
         have hiff : b+c-m=0 ↔ c=m-b := by
           rw [sub_eq_zero,add_comm b c,eq_sub_iff_add_eq]
-        rw [finite_orthogonal,hiff]
+        simp only [finite_orthogonal,hiff]
         split_ifs <;> ring
   unfold packet hat
   simp only [sum_mul]
   simp only [mul_sum,sum_mul]
-  rw [sum_comm,Complex.ofReal_mul,Complex.ofReal_natCast,Complex.ofReal_sum,mul_sum]
+  rw [sum_comm,Complex.ofReal_sum]
   apply sum_congr rfl
   intro b _
   rw [sum_comm]
-  simp only [hs,sum_ite_eq',mem_univ,ite_true,Complex.ofReal_mul]
+  simp only [hs,sum_ite_eq',mem_univ,ite_true,Complex.ofReal_mul,Complex.ofReal_natCast]
 
 theorem packet_lower (m : ZMod r) {A B : ZMod r → ℝ} {δ : ℝ}
     (hd : 0 ≤ δ) (ha : ∀ b, 0 ≤ A b) (hb : ∀ b, 0 ≤ B b)
@@ -200,6 +200,239 @@ theorem packet_lower (m : ZMod r) {A B : ZMod r → ℝ} {δ : ℝ}
 #print axioms finite_orthogonal
 #print axioms packet_eq
 #print axioms packet_lower
+end GoldbachCircle
+end
+
+noncomputable section
+namespace GoldbachCircle
+open Finset
+set_option autoImplicit false
+
+theorem prime_unitsAt {r : ℕ} [Fact r.Prime] (m : ZMod r) :
+    (unitsAt m).card = if m = 0 then r-1 else r-2 := by
+  have h : unitsAt m = (Finset.univ.erase (0 : ZMod r)).erase m := by
+    ext b
+    rw [mem_unitsAt,mem_erase,mem_erase,isUnit_iff_ne_zero,isUnit_iff_ne_zero,
+      sub_ne_zero]
+    exact ⟨fun h => ⟨h.2.symm,h.1,mem_univ _⟩,fun h => ⟨h.2.1,h.1.symm⟩⟩
+  rw [h]
+  by_cases hm : m = 0
+  · rw [if_pos hm,hm,erase_idem,card_erase_of_mem (mem_univ _),card_univ,ZMod.card]
+  · have hm' : m ∈ Finset.univ.erase (0 : ZMod r) :=
+      mem_erase.mpr ⟨hm,mem_univ m⟩
+    rw [if_neg hm,card_erase_of_mem hm',card_erase_of_mem (mem_univ _),card_univ,ZMod.card,
+      Nat.sub_sub]
+
+theorem prime_unitsAt_pos {r N : ℕ} [hr : Fact r.Prime] (he : Even N) :
+    0 < (unitsAt (N : ZMod r)).card := by
+  rw [prime_unitsAt]
+  have hp := hr.out.two_le
+  by_cases h : r = 2
+  · subst r
+    have h0 : (N : ZMod 2) = 0 :=
+      (ZMod.natCast_zmod_eq_zero_iff_dvd N 2).mpr (even_iff_two_dvd.mp he)
+    rw [if_pos h0]
+    decide
+  · split_ifs <;> omega
+
+#print axioms prime_unitsAt
+#print axioms prime_unitsAt_pos
+end GoldbachCircle
+end
+
+noncomputable section
+namespace GoldbachCircle
+open Finset
+set_option autoImplicit false
+
+variable {r : ℕ} [NeZero r]
+
+theorem unit_of_reductions (x : ZMod r)
+    (hx : ∀ p : ℕ, p.Prime → ∀ h : p ∣ r, ZMod.castHom h (ZMod p) x ≠ 0) :
+    IsUnit x := by
+  have hc : Nat.Coprime x.val r := by
+    apply Nat.coprime_of_dvd
+    intro p hp hd h
+    apply hx p hp h
+    rw [← ZMod.natCast_zmod_val x, map_natCast]
+    exact (ZMod.natCast_zmod_eq_zero_iff_dvd _ _).mpr hd
+  rw [← ZMod.natCast_zmod_val x]
+  exact (ZMod.isUnit_iff_coprime _ _).mpr hc
+
+theorem even_unitsAt_pos (r : ℕ) [NeZero r] {N : ℕ} (he : Even N) :
+    0 < (unitsAt (N : ZMod r)).card := by
+  let b := (N : ZMod r) + N + 1 - (N : ZMod r)^r.factorial
+  have H (p : ℕ) (hp : p.Prime) (hd : p ∣ r) :
+      ZMod.castHom hd (ZMod p) b ≠ 0 ∧
+      ZMod.castHom hd (ZMod p) ((N : ZMod r)-b) ≠ 0 := by
+    letI : Fact p.Prime := ⟨hp⟩
+    unfold b
+    simp only [map_sub,map_pow,map_add,map_one,map_natCast]
+    by_cases hn : (N : ZMod p) = 0
+    · simp [hn,zero_pow (Nat.factorial_pos r).ne']
+    have h2 : (2 : ZMod p) ≠ 0 := by
+      intro h
+      have ht : p ∣ 2 := (ZMod.natCast_zmod_eq_zero_iff_dvd 2 p).mp (by rw [Nat.cast_two]; exact h)
+      have heq := (Nat.prime_dvd_prime_iff_eq hp Nat.prime_two).mp ht
+      apply hn
+      apply (ZMod.natCast_zmod_eq_zero_iff_dvd _ _).mpr
+      rw [heq]
+      exact even_iff_two_dvd.mp he
+    have hfac : p-1 ∣ r.factorial := Nat.dvd_factorial
+      (Nat.sub_pos_of_lt hp.one_lt) ((Nat.sub_le _ _).trans (Nat.le_of_dvd (NeZero.pos r) hd))
+    obtain ⟨j,hj⟩ := hfac
+    have hpow : (N : ZMod p)^r.factorial = 1 := by
+      rw [hj,pow_mul,ZMod.pow_card_sub_one_eq_one hn,one_pow]
+    rw [hpow,add_sub_cancel_right]
+    constructor
+    · rw [← two_mul]
+      exact mul_ne_zero h2 hn
+    · rw [show (N : ZMod p) - (N + (N : ZMod p)) = -(N : ZMod p) by ring]
+      exact neg_ne_zero.mpr hn
+  apply card_pos.mpr
+  exact ⟨b,mem_unitsAt.mpr ⟨unit_of_reductions _ (fun p hp hd => (H p hp hd).1),
+    unit_of_reductions _ (fun p hp hd => (H p hp hd).2)⟩⟩
+
+#print axioms even_unitsAt_pos
+end GoldbachCircle
+end
+
+/- A one-sided Bessel bound proved directly for the ordinary arcs.
+   E can be any finite set of targets simultaneously missing all pairs. -/
+noncomputable section
+namespace GoldbachCircle
+open MeasureTheory Finset
+open scoped ComplexConjugate
+set_option autoImplicit false
+
+def unitInterval : Measure ℝ := volume.restrict (Set.Ioc (0 : ℝ) 1)
+
+theorem phase_neg (k : ℤ) (x : ℝ) : phase (-k) x = conj (phase k x) := by
+  unfold phase
+  rw [← Complex.exp_conj]
+  simp only [Int.cast_neg,map_mul,map_intCast,map_ofNat,Complex.conj_ofReal,Complex.conj_I]
+  congr 1
+  ring
+
+theorem wave_continuous (P : Finset ℕ) : Continuous (wave P) := by
+  unfold wave phase
+  fun_prop
+
+theorem wave_integrable (P : Finset ℕ) :
+    Integrable (fun x => ‖wave P x‖^2) unitInterval := by
+  have h := ((wave_continuous P).norm.pow 2).intervalIntegrable 0 1
+  exact (intervalIntegrable_iff_integrableOn_Ioc_of_le (by norm_num : (0 : ℝ) ≤ 1)).mp h
+
+theorem wave_expand (P : Finset ℕ) (x : ℝ) :
+    ((‖wave P x‖^2 : ℝ) : ℂ) =
+    ∑ p ∈ P, ∑ q ∈ P, phase ((p:ℤ) - q) x := by
+  rw [Complex.sq_norm, ← Complex.mul_conj]
+  unfold wave
+  rw [map_sum,sum_mul]
+  apply sum_congr rfl
+  intro p _
+  rw [mul_sum]
+  apply sum_congr rfl
+  intro q _
+  rw [sub_eq_add_neg,phase_add,phase_neg]
+
+theorem wave_energy (P : Finset ℕ) :
+    (∫ x, ‖wave P x‖^2 ∂unitInterval) = (P.card : ℝ) := by
+  apply Complex.ofReal_injective
+  rw [← integral_complex_ofReal]
+  simp_rw [wave_expand]
+  have hi (p q : ℕ) : Integrable (phase ((p:ℤ)-q)) unitInterval := phase_integrable _
+  rw [integral_finset_sum P (f:=fun p x => ∑ q ∈ P, phase ((p:ℤ)-q) x)
+    (fun p _ => integrable_finset_sum _ (fun q _ => hi p q))]
+  have hloc (p : ℕ) (hp : p ∈ P) :
+      (∫ x, ∑ q ∈ P, phase ((p:ℤ)-q) x ∂unitInterval) = 1 := by
+    rw [integral_finset_sum P (f:=fun q => phase ((p:ℤ)-q)) (fun q _ => hi p q)]
+    unfold unitInterval
+    simp [phase_integral,sub_eq_zero,hp]
+  rw [sum_congr rfl hloc]
+  simp
+
+theorem combine_targets (P Q E : Finset ℕ) (x : ℝ) :
+    ∑ n ∈ E, integrand n P Q x = wave P x * wave Q x * conj (wave E x) := by
+  unfold integrand
+  rw [← mul_sum]
+  unfold wave
+  simp only [map_sum,phase_neg]
+
+theorem single_energy {a b c : ℂ} {σ t : ℝ} (ht : 0 ≤ t) (ha : ‖a‖ ≤ σ) :
+    (-(2*t)) * (a*b*conj c).re ≤ σ^2*‖b‖^2 + t^2*‖c‖^2 := by
+  have h : -(a*b*conj c).re ≤ σ * ‖b‖ * ‖c‖ := by
+    refine (neg_le_abs _).trans ((Complex.abs_re_le_norm _).trans ?_)
+    rw [norm_mul,norm_mul,Complex.norm_conj]
+    exact mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right ha (norm_nonneg _))
+      (norm_nonneg _)
+  linarith only [sq_nonneg (σ*‖b‖ - t*‖c‖),mul_le_mul_of_nonneg_left h ht]
+
+set_option maxHeartbeats 1000000 in
+theorem negative_arc_bound (P Q E : Finset ℕ) {S : Set ℝ} (hS : MeasurableSet S)
+    {σ t : ℝ} (ht : 0 ≤ t) (hs : ∀ x ∈ S, ‖wave P x‖ ≤ σ)
+    (hne : ∀ n ∈ E, arc n P Q S ≤ -t) :
+    (E.card : ℝ)*t^2 ≤ σ^2 * Q.card := by
+  let F : ℝ → ℂ := fun x => ∑ n ∈ E, integrand n P Q x
+  let G : ℝ → ℝ := fun x => σ^2 * ‖wave Q x‖^2 + t^2 * ‖wave E x‖^2
+  have hF : Integrable F unitInterval :=
+    integrable_finset_sum _ (fun n _ => integrand_integrable n P Q)
+  have hG : Integrable G unitInterval :=
+    ((wave_integrable Q).const_mul (σ^2)).add ((wave_integrable E).const_mul (t^2))
+  have hr : (∫ x in S, (F x).re ∂unitInterval) = ∑ n ∈ E, arc n P Q S := by
+    have h : Integrable F (unitInterval.restrict S) := hF.restrict
+    have h' : (∫ x in S, (F x).re ∂unitInterval) = (∫ x in S, F x ∂unitInterval).re :=
+      integral_re h
+    rw [h']
+    unfold F
+    rw [integral_finset_sum E (f:=fun n => integrand n P Q)
+      (fun n _ => (integrand_integrable n P Q).restrict),Complex.re_sum]
+    rfl
+  have hi : (∫ x in S, (-(2*t)) * (F x).re ∂unitInterval) ≤ ∫ x, G x ∂unitInterval := by
+    apply le_trans _ (setIntegral_le_integral (s:=S) hG
+      (Filter.Eventually.of_forall fun x => by change 0 ≤ G x; unfold G; positivity))
+    have hf : Integrable (fun x => (F x).re) unitInterval := hF.re
+    apply setIntegral_mono_on (hf.const_mul _).integrableOn hG.integrableOn hS
+    intro x hx
+    unfold F G
+    rw [combine_targets]
+    exact single_energy ht (hs x hx)
+  have hg : (∫ x, G x ∂unitInterval) = σ^2*Q.card + t^2*E.card := by
+    unfold G
+    rw [integral_add ((wave_integrable Q).const_mul _) ((wave_integrable E).const_mul _),
+      integral_const_mul,integral_const_mul,wave_energy,wave_energy]
+  rw [hg,integral_const_mul,hr] at hi
+  have hneg : (∑ n ∈ E, arc n P Q S) ≤ (E.card:ℝ) * (-t) := by
+    simpa only [sum_const,nsmul_eq_mul] using (sum_le_sum hne)
+  linarith only [hi,mul_le_mul_of_nonneg_left hneg ht]
+
+theorem exceptional_bound (P Q E : Finset ℕ) {S : Set ℝ} (hS : MeasurableSet S)
+    (hp : ∀ p ∈ P, p.Prime) (hq : ∀ q ∈ Q, q.Prime)
+    {σ t : ℝ} (ht : 0 ≤ t) (hs : ∀ x ∈ Sᶜ, ‖wave P x‖ ≤ σ)
+    (hmain : ∀ n ∈ E, t ≤ arc n P Q S)
+    (hbad : ∀ n ∈ E, ¬ Represented n) :
+    (E.card : ℝ)*t^2 ≤ σ^2 * Q.card := by
+  apply negative_arc_bound P Q E hS.compl ht hs
+  intro n hn
+  rw [no_pair_minor P Q hS hp hq (hbad n hn)]
+  exact neg_le_neg (hmain n hn)
+
+theorem one_target {P Q : Finset ℕ} {n : ℕ} {S : Set ℝ} (hS : MeasurableSet S)
+    (hp : ∀ p ∈ P, p.Prime) (hq : ∀ q ∈ Q, q.Prime)
+    {σ t : ℝ} (ht : 0 ≤ t) (hs : ∀ x ∈ Sᶜ, ‖wave P x‖ ≤ σ)
+    (hmain : t ≤ arc n P Q S) (hgap : σ^2*Q.card < t^2) :
+    ∃ p q : ℕ, p.Prime ∧ q.Prime ∧ p+q=n := by
+  by_contra h
+  have h' := exceptional_bound P Q {n} hS hp hq ht hs
+    (by simpa using hmain) (by simpa [Represented] using h)
+  simp only [card_singleton,Nat.cast_one,one_mul] at h'
+  exact (not_le_of_gt hgap) h'
+
+#print axioms wave_energy
+#print axioms single_energy
+#print axioms negative_arc_bound
+#print axioms exceptional_bound
+#print axioms one_target
 end GoldbachCircle
 end
 
