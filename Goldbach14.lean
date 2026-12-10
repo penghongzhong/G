@@ -366,3 +366,208 @@ theorem global_pair_upper {N : ℕ} (hn : 4096 ≤ N) (he : Even N)
 
 end GoldbachSieve
 end
+
+
+section
+namespace GoldbachSieve
+open Finset
+set_option autoImplicit false
+
+theorem quintic_loss_at_seven {k : ℕ} (hk : 7 ≤ k) :
+    240 ≤ quinticRemainder k := by
+  change 6*5*4*2*1 ≤ (k-1)*(k-2)*(k-3)*(k-5)*(k-6)
+  exact Nat.mul_le_mul (Nat.mul_le_mul (Nat.mul_le_mul
+    (Nat.mul_le_mul (by omega) (by omega)) (by omega)) (by omega)) (by omega)
+
+theorem quintic_loss (P : Finset ℕ) (F : ℕ → Finset ℕ)
+    (T : Finset ℕ) (ht : T ⊆ P) (h7 : ∀ p ∈ T, 7 ≤ (F p).card) :
+    240*T.card ≤ quinticTail P F := by
+  have h : (∑ _p ∈ T, (240:ℕ)) ≤ ∑ p ∈ T, quinticRemainder (F p).card :=
+    sum_le_sum (fun p hp => quintic_loss_at_seven (h7 p hp))
+  have h' : 240*T.card ≤ ∑ p ∈ T, quinticRemainder (F p).card := by
+    simpa [mul_comm] using h
+  exact h'.trans (sum_le_sum_of_subset_of_nonneg ht (fun _ _ _ => Nat.zero_le _))
+
+#print axioms quintic_loss
+end GoldbachSieve
+end
+
+/- Construct a sequence with many forced seven-fold hits. The two
+   corrected pointwise lower bounds can both be strictly negative. -/
+section
+namespace GoldbachSieve
+open Finset GoldbachLogBlock GoldbachDilation GoldbachSaturatedEnvelope
+set_option autoImplicit false
+
+/-- The product of 3,5,7,11,13,17,19. -/
+abbrev testMod : ℕ := 4849845
+
+def testPrimes : Finset ℕ := {3,5,7,11,13,17,19}
+
+theorem abundant_class :
+    ∃ c : ℝ, 0 < c ∧ ∀ X : ℕ, ∃ D : ℕ, X ≤ D ∧
+      c * D < ((blockPrimes (1 : ZMod testMod) D).card:ℝ)*Real.log (2*(D:ℝ)) := by
+  obtain ⟨b,hb,h⟩ := normalized_pool (α:=1) (β:=2) (by norm_num) (by norm_num)
+  have hφ := Nat.totient_pos.mpr (by decide : 0 < testMod)
+  obtain ⟨M,hM⟩ := h testMod
+  refine ⟨b/testMod.totient,by positivity,?_⟩
+  intro X
+  obtain ⟨D,hD,_,hc⟩ := hM (M+X) (by omega) 1 isUnit_one
+  rw [Real.rpow_one] at hD
+  have hdx : M+X ≤ D := by exact_mod_cast hD
+  exact ⟨D,by omega,hc⟩
+
+theorem seven_in_class {N D : ℕ} (hd : 4096 ≤ D) (hn : 16*D ≤ N)
+    (he : Even N) (ha : (N : ZMod testMod) = 1)
+    {p : ℕ} (hp : p ∈ blockPrimes (1 : ZMod testMod) D) :
+    p ∈ trialPool N 2 ∧ 7 ≤ (reducedList N p).card := by
+  obtain ⟨hi,hr,hc⟩ := mem_filter.mp hp
+  obtain ⟨hl,hu⟩ := mem_Icc.mp hi
+  have hle : p ≤ N := by omega
+  have hm : testMod ∣ N-p :=
+    (Nat.modEq_iff_dvd' hle).mp ((ZMod.natCast_eq_natCast_iff p N testMod).mp
+      (hc.trans ha.symm))
+  have ho : Rough 2 (N-p) := by
+    intro d hh
+    have := mem_Icc.mp hh
+    have hd2 : d = 2 := by omega
+    subst d
+    intro hq
+    have hdv := (Nat.dvd_sub_iff_right hle (even_iff_two_dvd.mp he)).mp hq
+    have := (Nat.prime_dvd_prime_iff_eq Nat.prime_two hr).mp hdv
+    omega
+  refine ⟨mem_filter.mpr ⟨mem_range.mpr (by omega),hr,ho⟩,?_⟩
+  have hf : ∀ r ∈ testPrimes, r.Prime ∧ r ∣ testMod ∧ r^2 ≤ 361 := by decide
+  have hs : testPrimes ⊆ reducedList N p := by
+    intro r hh
+    obtain ⟨h1,h2,h3⟩ := hf r hh
+    exact (reducedList_mem_iff hle).mpr ⟨h1,h2.trans hm,by omega⟩
+  exact le_trans (by decide : 7 ≤ testPrimes.card) (card_le_card hs)
+
+theorem compare_blocks {D N z t : ℕ} {c C : ℝ} (hc : 0 < c) (hC : 0 < C)
+    (hd : 1 ≤ D) (hlo : D ≤ N) (hhi : N ≤ 9699692*D)
+    (hlog : 2*C*9699692/c < Real.log (2*(D:ℝ)))
+    (hz : (z:ℝ)*Real.log (2*(N:ℝ))^2 ≤ C*N)
+    (ht : c*D < (t:ℝ)*Real.log (2*(D:ℝ))) :
+    2*z < t := by
+  have h1 : 1 ≤ (D:ℝ) := by exact_mod_cast hd
+  have h2 : (D:ℝ) ≤ N := by exact_mod_cast hlo
+  have h3 : (N:ℝ) ≤ 9699692*D := by exact_mod_cast hhi
+  have hl := Real.log_le_log (by linarith : 0 < 2*(D:ℝ))
+    (show 2*(D:ℝ) ≤ 2*(N:ℝ) by linarith)
+  have hp : 0 < Real.log (2*(D:ℝ)) := Real.log_pos (by linarith)
+  have h4 := mul_le_mul_of_nonneg_left (pow_le_pow_left₀ hp.le hl 2) (Nat.cast_nonneg (α:=ℝ) z)
+  have h5 := mul_lt_mul_of_pos_right ((div_lt_iff₀ hc).mp hlog) (by linarith : 0 < (D:ℝ))
+  have h6 := mul_lt_mul_of_pos_right ht hp
+  have hh : 2*(z:ℝ) < t := by
+    apply lt_of_mul_lt_mul_right _ (sq_nonneg (Real.log (2*(D:ℝ))))
+    linarith only [h4,h5,h6,hz,mul_le_mul_of_nonneg_left h3 hC.le]
+  exact_mod_cast hh
+
+theorem bad_blocks (X : ℕ) :
+    ∃ N D : ℕ, X < N ∧ 4096 ≤ D ∧ 16*D ≤ N ∧ N ≤ 9699692*D ∧ Even N ∧
+    let T := blockPrimes (1 : ZMod testMod) D
+    T ⊆ trialPool N 2 ∧ (∀ p ∈ T, 7 ≤ (reducedList N p).card) ∧
+    2*(surviving (trialPool N 2) (reducedList N)).card < T.card := by
+  let C : ℝ := 2500 * (2*fac 4849846)^2 + 625
+  have hC : 0 < C := by unfold C; positivity
+  obtain ⟨c,hc,h⟩ := abundant_class
+  obtain ⟨L,hL⟩ := exists_nat_gt (Real.exp (2*C*9699692/c))
+  obtain ⟨D,hd,ht⟩ := h (L + X + 4096)
+  let T := blockPrimes (1 : ZMod testMod) D
+  have hd' : 0 < (D:ℝ) := by exact_mod_cast (show 0 < D by omega)
+  have hp : 0 < T.card := by
+    by_contra! h0
+    have hzero : (blockPrimes (1:ZMod testMod) D).card = 0 := Nat.eq_zero_of_le_zero h0
+    rw [hzero,Nat.cast_zero,zero_mul] at ht
+    exact (not_lt_of_ge (mul_pos hc hd').le) ht
+  obtain ⟨t,ht'⟩ := card_pos.mp hp
+  obtain ⟨hi,hr,hc'⟩ := mem_filter.mp ht'
+  obtain ⟨hl,hu⟩ := mem_Icc.mp hi
+  let N := t * 4849846
+  have hn : 16*D ≤ N := by unfold N; omega
+  have hn' : N ≤ 9699692*D := by unfold N; omega
+  have he : Even N := even_iff_two_dvd.mpr (dvd_mul_of_dvd_right (by decide : 2 ∣ 4849846) t)
+  have ha : (N : ZMod testMod) = 1 := by
+    have hA : ((4849846:ℕ):ZMod testMod) = ((1:ℕ):ZMod testMod) :=
+      (ZMod.natCast_eq_natCast_iff _ _ _).mpr (by decide)
+    unfold N
+    rw [Nat.cast_mul,hc',hA,Nat.cast_one,one_mul]
+  have hh : ∀ p ∈ T, p ∈ trialPool N 2 ∧ 7 ≤ (reducedList N p).card :=
+    fun _ hp' => seven_in_class (by omega) hn he ha hp'
+  refine ⟨N,D,by omega,by omega,hn,hn',he,fun _ hm => (hh _ hm).1,
+    fun _ hm => (hh _ hm).2,?_⟩
+  have hfac : fac N ≤ 2*fac 4849846 := fac_prime_mul hr (by decide)
+  have hupp := global_pair_upper (by omega : 4096 ≤ N) he (P:=trialPool N 2) (by
+    intro p hmem
+    obtain ⟨hpr,hhalf,_⟩ := trialPool_spec hmem
+    exact ⟨hpr,hhalf⟩)
+  have hlog : 2*C*9699692/c < Real.log (2*(D:ℝ)) := by
+    rw [← Real.exp_lt_exp, Real.exp_log (by positivity)]
+    have : (L:ℝ) ≤ D := by exact_mod_cast (show L ≤ D by omega)
+    linarith
+  refine compare_blocks hc hC (by omega) (by omega : D ≤ N) hn' hlog (hupp.trans ?_) ht
+  apply mul_le_mul_of_nonneg_right _ (Nat.cast_nonneg _)
+  have hs := pow_le_pow_left₀ (zero_le_one.trans (one_le_fac N)) hfac 2
+  unfold C
+  linarith only [hs]
+end GoldbachSieve
+end
+
+section
+namespace GoldbachSieve
+open Finset GoldbachLogBlock
+set_option autoImplicit false
+
+def innerWindow (N : ℕ) : Finset ℕ :=
+  (trialPool N 2).filter fun p => N^3 ≤ p^4 ∧ 8*p ≤ N
+
+def bothNegative (P : Finset ℕ) (F : ℕ → Finset ℕ) : Prop :=
+  (∀ U : Finset ℕ, U ⊆ P → (∀ p ∈ U, (F p).card = 2) →
+    12*P.card + (5*hitTwo P F + 2*U.card) < 12*hitOne P F + hitThree P F) ∧
+  180*P.card + 90*hitTwo P F + 7*hitFour P F + 12*fourCount P F <
+    180*hitOne P F + 30*hitThree P F + hitFive P F
+
+theorem bothNegative_of_seven {P T : Finset ℕ} {F : ℕ → Finset ℕ}
+    (ht : T ⊆ P) (h7 : ∀ p ∈ T, 7 ≤ (F p).card)
+    (hz : 2*(surviving P F).card < T.card) : bothNegative P F := by
+  constructor
+  · intro U hu h2
+    have hc := cubic_loss P F U T hu ht h2 (fun p hp => le_trans (by decide : 5 ≤ 7) (h7 p hp))
+    omega
+  · have hq := quintic_exact P F
+    have hl := quintic_loss P F T ht h7
+    omega
+
+/-- On arbitrarily large targets both fixed minorants have a negative sum,
+    even in the full pool, even including the indicated corrections. -/
+theorem fixed_filters_fail (X : ℕ) :
+    ∃ N : ℕ, X < N ∧ Even N ∧
+      ∀ P : Finset ℕ, innerWindow N ⊆ P → P ⊆ trialPool N 2 →
+        bothNegative P (reducedList N) := by
+  obtain ⟨N,D,hx,_,hn,hu,he,ht,h7,hz⟩ := bad_blocks (X + 9699692^4)
+  have hd : 9699692^3 ≤ D := by omega
+  have hi : blockPrimes (1 : ZMod testMod) D ⊆ innerWindow N := by
+    intro p hp
+    obtain ⟨hl,hhi⟩ := mem_Icc.mp (mem_filter.mp hp).1
+    refine mem_filter.mpr ⟨ht hp,?_,by omega⟩
+    calc
+      N^3 ≤ (9699692*D)^3 := Nat.pow_le_pow_left hu _
+      _ = 9699692^3 * D^3 := mul_pow _ _ _
+      _ ≤ D * D^3 := Nat.mul_le_mul_right _ hd
+      _ = D^4 := by ring
+      _ ≤ p^4 := Nat.pow_le_pow_left hl _
+  refine ⟨N,by omega,he,?_⟩
+  intro P hp hs
+  have hz' : surviving P (reducedList N) ⊆ surviving (trialPool N 2) (reducedList N) := by
+    intro p h
+    exact mem_filter.mpr ⟨hs (mem_filter.mp h).1,(mem_filter.mp h).2⟩
+  exact bothNegative_of_seven (hi.trans hp) h7
+    ((Nat.mul_le_mul_left 2 (card_le_card hz')).trans_lt hz)
+
+#print axioms global_pair_upper
+#print axioms bad_blocks
+#print axioms fixed_filters_fail
+#check fixed_filters_fail
+end GoldbachSieve
+end
