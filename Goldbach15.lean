@@ -68,7 +68,7 @@ theorem pairPool_one_iff {N B p : ℕ} {S : Finset ℕ} (hp : p ∈ pairPool N B
 
 theorem sorted_three_hits {A : Finset ℕ} (hc : A.card = 3) :
     ∃ r s t : ℕ, r < s ∧ s < t ∧ A = {r,s,t} := by
-  have he : A.Nonempty := card_pos.mpr (by omega)
+  have he : A.Nonempty := card_pos.mp (show 0 < A.card by omega)
   let r := A.min' he
   have hr : r ∈ A := A.min'_mem he
   have h2 : (A.erase r).card = 2 := by rw [card_erase_of_mem hr,hc]
@@ -544,11 +544,146 @@ theorem shortPool_sufficient {N : ℕ} (hn : 4096^2 ≤ N) (he : Even N)
     (h : ceilingFactor N * recip (active N B S) <
          ((shortPool N B S).card:ℝ) * Real.log (N:ℝ)^2) : Represented N := by
   by_contra hc
-  exact h.not_ge (counterexample_budget hn he B S hc)
+  exact (not_le_of_gt h) (counterexample_budget hn he B S hc)
 
 #print axioms shortPool_deletion
 #print axioms counterexample_budget
 #print axioms shortPool_sufficient
+end GoldbachSieve
+end
+
+/- Finite part of the weighted switching argument. The two sums below
+   count small prime marks and the exceptional three/four-factor terms.
+   No asymptotic distribution theorem is assumed. -/
+section
+namespace GoldbachSieve
+open Finset GoldbachAudit GoldbachSaturatedEnvelope
+set_option autoImplicit false
+
+def lowMarks (Y q : ℕ) : ℕ := (q.primeFactors.filter fun r => r ≤ Y).card
+
+def switchCharge (Y q : ℕ) : ℕ :=
+  if q.primeFactors.card = 3 ∨ q.primeFactors.card = 4 then 2 - lowMarks Y q else 0
+
+theorem two_lowMarks {B Y q : ℕ} (hq : 0 < q) (hrough : Rough B q)
+    (hbig : q < (B+1)*(Y+1)^4) (hc : 5 ≤ q.primeFactors.card) :
+    2 ≤ lowMarks Y q := by
+  by_contra! hn
+  let U := q.primeFactors.filter fun r => r ≤ Y
+  have hu : U.card ≤ 1 := Nat.le_of_lt_succ hn
+  obtain ⟨r,hr,he⟩ : ∃ r ∈ q.primeFactors, ∀ s ∈ q.primeFactors.erase r, Y+1 ≤ s := by
+    by_cases h : U.Nonempty
+    · obtain ⟨r,hr⟩ := h
+      refine ⟨r,(mem_filter.mp hr).1,?_⟩
+      intro s hs
+      by_contra! hlt
+      exact (mem_erase.mp hs).1 (card_le_one.mp hu
+        (mem_filter.mpr ⟨(mem_erase.mp hs).2,by omega⟩) hr)
+    · obtain ⟨r,hr⟩ := card_pos.mp (show 0 < q.primeFactors.card by omega)
+      refine ⟨r,hr,?_⟩
+      intro s hs
+      by_contra! hlt
+      exact h ⟨s,mem_filter.mpr ⟨(mem_erase.mp hs).2,by omega⟩⟩
+  have hbr : B+1 ≤ r := by
+    by_contra! hlt
+    exact hrough r (mem_Icc.mpr ⟨(Nat.prime_of_mem_primeFactors hr).two_le,by omega⟩)
+      (Nat.dvd_of_mem_primeFactors hr)
+  have hc' : 4 ≤ (q.primeFactors.erase r).card := by
+    have := card_erase_add_one hr
+    omega
+  have hprod : (Y+1)^4 ≤ ∏ s ∈ q.primeFactors.erase r, s := by
+    calc
+      _ ≤ (Y+1)^(q.primeFactors.erase r).card := Nat.pow_le_pow_right (by omega) hc'
+      _ = ∏ _s ∈ q.primeFactors.erase r, (Y+1) := by rw [prod_const]
+      _ ≤ ∏ s ∈ q.primeFactors.erase r, s := prod_le_prod (fun _ _ => Nat.zero_le _) he
+  have hle := Nat.mul_le_mul hbr hprod
+  rw [mul_prod_erase q.primeFactors (fun s => s) hr] at hle
+  exact (not_le_of_gt hbig) (hle.trans (Nat.le_of_dvd hq (Nat.prod_primeFactors_dvd q)))
+
+theorem short_of_few {N B p : ℕ} (hp : p ∈ trialPool N B) (hsq : Squarefree (N-p))
+    (hc : (N-p).primeFactors.card ≤ 2) : p ∈ shortPool N B ∅ := by
+  obtain ⟨hpr,hhalf,_⟩ := trialPool_spec hp
+  have hle : p ≤ N := by omega
+  have hn : N-p ≠ 0 := by have := hpr.pos; omega
+  have hcard : (reducedList N p).card ≤ 1 := by
+    apply card_le_one.mpr
+    intro r hr s hs
+    by_contra hne
+    obtain ⟨hrp,hrd,hrb⟩ := (reducedList_mem_iff hle).mp hr
+    obtain ⟨hsp,hsd,hsb⟩ := (reducedList_mem_iff hle).mp hs
+    have hsub : ({r,s} : Finset ℕ) ⊆ (N-p).primeFactors := by
+      rw [insert_subset_iff,singleton_subset_iff]
+      exact ⟨Nat.mem_primeFactors.mpr ⟨hrp,hrd,hn⟩,Nat.mem_primeFactors.mpr ⟨hsp,hsd,hn⟩⟩
+    have heq := eq_of_subset_of_card_le hsub (by simpa [hne] using hc)
+    have hh := Nat.prod_primeFactors_of_squarefree hsq
+    rw [← heq,prod_pair hne] at hh
+    rw [← hh,pow_two] at hrb hsb
+    rcases lt_or_gt_of_ne hne with hl|hl
+    · exact (not_le_of_gt (Nat.mul_lt_mul_of_pos_right hl hsp.pos)) hsb
+    · exact (not_le_of_gt (Nat.mul_lt_mul_of_pos_left hl hrp.pos)) hrb
+  refine mem_filter.mpr ⟨pairPool_spec.mpr ⟨hp,hsq,?_,by simp⟩,hcard⟩
+  intro r hr s hs hne
+  exact (hne (card_le_one.mp hcard hr hs)).elim
+
+noncomputable def credit (N B Y : ℕ) (P : Finset ℕ) : ℕ :=
+  ∑ p ∈ P ∩ shortPool N B ∅, (2 - lowMarks Y (N-p))
+
+theorem switch_lower {N B Y : ℕ} (hcut : N ≤ (B+1)*(Y+1)^4)
+    {P : Finset ℕ} (hp : ∀ p ∈ P, p ∈ trialPool N B ∧ Squarefree (N-p)) :
+    2*P.card ≤ (∑ p ∈ P, lowMarks Y (N-p)) + (∑ p ∈ P, switchCharge Y (N-p)) +
+      credit N B Y P := by
+  have ht : 2*P.card = ∑ _p ∈ P, (2:ℕ) := by simp [mul_comm]
+  have hi : P ∩ shortPool N B ∅ = P.filter (fun p => p ∈ shortPool N B ∅) := by
+    ext p
+    simp
+  rw [ht,credit,hi,sum_filter,← sum_add_distrib,← sum_add_distrib]
+  apply sum_le_sum
+  intro p h
+  obtain ⟨htp,hsq⟩ := hp p h
+  obtain ⟨hpr,hhalf,hrough⟩ := trialPool_spec htp
+  have := hpr.pos
+  by_cases hc : (N-p).primeFactors.card ≤ 2
+  · rw [if_pos (short_of_few htp hsq hc)]
+    omega
+  by_cases hd : (N-p).primeFactors.card = 3 ∨ (N-p).primeFactors.card = 4
+  · rw [switchCharge,if_pos hd]
+    omega
+  have h2 := two_lowMarks (by omega : 0 < N-p) hrough
+    (by omega : N-p < (B+1)*(Y+1)^4) (by omega)
+  omega
+
+theorem credit_upper (N B Y : ℕ) (P : Finset ℕ) :
+    credit N B Y P ≤ 2*(shortPool N B ∅).card := by
+  unfold credit
+  calc
+    _ ≤ ∑ _p ∈ P ∩ shortPool N B ∅, (2:ℕ) :=
+      sum_le_sum fun _ _ => Nat.sub_le _ _
+    _ = 2*(P ∩ shortPool N B ∅).card := by simp [mul_comm]
+    _ ≤ _ := Nat.mul_le_mul_left 2 (card_le_card inter_subset_right)
+
+theorem switch_sufficient {N B Y : ℕ} (hn : 4096^2 ≤ N) (he : Even N)
+    (hcut : N ≤ (B+1)*(Y+1)^4)
+    {P : Finset ℕ} (hp : ∀ p ∈ P, p ∈ trialPool N B ∧ Squarefree (N-p))
+    (h : 2 * ceilingFactor N * recip (active N B ∅) <
+      ((2*P.card - ((∑ p ∈ P, lowMarks Y (N-p)) +
+        (∑ p ∈ P, switchCharge Y (N-p))) : ℕ) : ℝ) * Real.log (N:ℝ)^2) :
+    Represented N := by
+  apply shortPool_sufficient hn he B ∅
+  have hle : 2*P.card - ((∑ p ∈ P, lowMarks Y (N-p)) +
+        (∑ p ∈ P, switchCharge Y (N-p))) ≤ 2*(shortPool N B ∅).card := by
+    have h1 := switch_lower hcut hp
+    have h2 := credit_upper N B Y P
+    omega
+  have hle' : ((2*P.card - ((∑ p ∈ P, lowMarks Y (N-p)) +
+        (∑ p ∈ P, switchCharge Y (N-p))) : ℕ) : ℝ) ≤ 2 * ((shortPool N B ∅).card:ℝ) := by
+    exact_mod_cast hle
+  linarith only [h,mul_le_mul_of_nonneg_right hle' (sq_nonneg (Real.log (N:ℝ)))]
+
+#print axioms two_lowMarks
+#print axioms short_of_few
+#print axioms switch_lower
+#print axioms credit_upper
+#print axioms switch_sufficient
 end GoldbachSieve
 end
 
