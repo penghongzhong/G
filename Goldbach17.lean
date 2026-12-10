@@ -295,6 +295,68 @@ theorem twist_cofactor (N : ℕ) (P : Finset ℕ) (s : ℝ) :
 end GoldbachParity
 end
 
+/- The fixed coefficients in the last reduction do not depend on p. -/
+noncomputable section
+namespace GoldbachParity
+open Finset
+set_option autoImplicit false
+
+def fixedHalf (N : ℕ) (K : ℝ → ℝ) (n : ℕ) : ℝ :=
+  ∑ d ∈ n.divisors, mob d * K (mid N - Real.log d)
+def fixedTwist (N : ℕ) (P : Finset ℕ) (K : ℝ → ℝ) : ℝ :=
+  ∑ d ∈ Icc 1 N, mob d * K (mid N - Real.log d) * onClass N P d
+def shiftCost (N : ℕ) (P : Finset ℕ) (K : ℝ → ℝ) : ℝ :=
+  ∑ p ∈ P, mob (N-p)^2 * |fixedHalf N K (N-p) - half K (N-p)|
+
+theorem fixed_classes (N : ℕ) (P : Finset ℕ) (K : ℝ → ℝ) :
+    fixedTwist N P K = ∑ p ∈ P, mob (N-p) * fixedHalf N K (N-p) := by
+  unfold fixedTwist onClass
+  simp_rw [mul_sum]
+  rw [sum_comm]
+  apply sum_congr rfl
+  intro p _
+  by_cases h0 : N-p = 0
+  · simp [h0,mob]
+  have hsub : (N-p).divisors ⊆ Icc 1 N := by
+    intro d hd
+    have hdv := Nat.dvd_of_mem_divisors hd
+    exact mem_Icc.mpr ⟨Nat.pos_of_dvd_of_pos hdv (by omega),
+      (Nat.le_of_dvd (by omega) hdv).trans (Nat.sub_le N p)⟩
+  have he : (N-p).divisors = (Icc 1 N).filter (fun d => d ∣ N-p) := by
+    ext d
+    exact ⟨fun hd => mem_filter.mpr ⟨hsub hd,Nat.dvd_of_mem_divisors hd⟩,
+      fun hd => Nat.mem_divisors.mpr ⟨(mem_filter.mp hd).2,h0⟩⟩
+  unfold fixedHalf
+  rw [mul_sum,he,sum_filter]
+  apply sum_congr rfl
+  intro d _
+  split_ifs <;> ring
+
+theorem fixed_shift (N : ℕ) (P : Finset ℕ) (K : ℝ → ℝ) :
+    |fixedTwist N P K - ∑ p ∈ P, mob (N-p)*half K (N-p)| ≤ shiftCost N P K := by
+  rw [fixed_classes,← sum_sub_distrib]
+  apply (abs_sum_le_sum_abs _ _).trans
+  apply sum_le_sum
+  intro p _
+  rw [← mul_sub,abs_mul]
+  have eq (n : ℕ) : |mob n| = mob n^2 := by
+    unfold mob
+    rcases ArithmeticFunction.moebius_eq_or n with h|h|h <;> rw [h] <;> norm_num
+  rw [eq]
+
+theorem fixed_sufficient {N : ℕ} {P : Finset ℕ} (hp : ∀ p ∈ P, p.Prime)
+    (K : ℝ → ℝ) {A B C : ℝ}
+    (ha : A ≤ ∑ p ∈ P, mob (N-p)^2 * half K (N-p))
+    (hb : (∑ p ∈ P, mob (N-p)^2 * |full K (N-p)|) ≤ B)
+    (hc : shiftCost N P K ≤ C)
+    (ht : fixedTwist N P K < A - B - C) :
+    ∃ p q : ℕ, p.Prime ∧ q.Prime ∧ p+q=N := by
+  apply kernel_sufficient hp K ha hb
+  linarith only [ht,(abs_le.mp ((fixed_shift N P K).trans hc)).1]
+
+end GoldbachParity
+end
+
 /- D2-D3. u and v denote respectively the prime indicators at the left
 and right endpoints. The inputs l and m stand for their Liouville signs. -/
 noncomputable section
@@ -432,6 +494,9 @@ end
 #print axioms GoldbachParity.kernel_sufficient
 #print axioms GoldbachParity.mob_cancel
 #print axioms GoldbachParity.twist_cofactor
+#print axioms GoldbachParity.fixed_classes
+#print axioms GoldbachParity.fixed_shift
+#print axioms GoldbachParity.fixed_sufficient
 #print axioms GoldbachParity.dual_point
 #print axioms GoldbachParity.dual_sum
 #print axioms GoldbachParity.liou_mul
