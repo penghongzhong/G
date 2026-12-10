@@ -643,6 +643,102 @@ theorem packet_strict {r : ℕ} [NeZero r] {N : ℕ} (he : Even N)
 end GoldbachCircle
 end
 
+/- A two-sided selection by the real projection. Keep both signs
+   in the selected set so that signed cancellation is still available. -/
+noncomputable section
+namespace GoldbachCircle
+open MeasureTheory Finset
+set_option autoImplicit false
+
+def envelope (P Q : Finset ℕ) (a b c x : ℝ) : ℝ :=
+  a + b*‖wave P x‖^2 + c*‖wave Q x‖^2
+
+def projected (n : ℕ) (P Q : Finset ℕ) (S : Set ℝ) (a b c : ℝ) : Set ℝ :=
+  S \ {x | |(integrand n P Q x).re| ≤ envelope P Q a b c x}
+
+theorem envelope_mass (P Q : Finset ℕ) (a b c : ℝ) :
+    (∫ x, envelope P Q a b c x ∂unitInterval) = a+b*P.card+c*Q.card := by
+  have hμ : IsProbabilityMeasure unitInterval := by
+    constructor
+    simp [unitInterval,Real.volume_Ioc]
+  have ha : Integrable (fun _ : ℝ => a) unitInterval := integrable_const _
+  have hb := (wave_integrable P).const_mul b
+  have hc := (wave_integrable Q).const_mul c
+  unfold envelope
+  rw [integral_add (ha.add hb) hc, integral_add ha hb,
+    integral_const_mul,integral_const_mul,wave_energy,wave_energy]
+  simp
+
+theorem projection_bound (n : ℕ) (P Q : Finset ℕ) {S : Set ℝ} (hS : MeasurableSet S)
+    {a b c : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b) (hc : 0 ≤ c) :
+    arc n P Q (projected n P Q S a b c) - (a+b*P.card+c*Q.card) ≤ arc n P Q S := by
+  have hμ : IsProbabilityMeasure unitInterval := by
+    constructor
+    simp [unitInterval,Real.volume_Ioc]
+  let U := {x | |(integrand n P Q x).re| ≤ envelope P Q a b c x}
+  have hU : MeasurableSet U := by
+    apply IsClosed.measurableSet
+    refine isClosed_le ?_ ?_
+    · have h : Continuous (integrand n P Q) := by unfold integrand wave phase; fun_prop
+      exact (Complex.continuous_re.comp h).abs
+    · unfold envelope wave phase
+      fun_prop
+  have hG : Integrable (envelope P Q a b c) unitInterval :=
+    ((integrable_const a).add ((wave_integrable P).const_mul b)).add
+      ((wave_integrable Q).const_mul c)
+  have hF : Integrable (fun x => (integrand n P Q x).re) unitInterval :=
+    (integrand_integrable n P Q).re
+  have hi : (∫ x in S ∩ U, -(integrand n P Q x).re ∂unitInterval) ≤
+      ∫ x, envelope P Q a b c x ∂unitInterval := by
+    apply le_trans _ (setIntegral_le_integral (s:=S ∩ U) hG
+      (Filter.Eventually.of_forall fun x => by
+        change 0 ≤ envelope P Q a b c x
+        unfold envelope
+        positivity))
+    apply setIntegral_mono_on hF.neg.integrableOn hG.integrableOn (hS.inter hU)
+    intro x hx
+    exact (neg_le_abs _).trans hx.2
+  have hr : (∫ x in S ∩ U, (integrand n P Q x).re ∂unitInterval) = arc n P Q (S ∩ U) :=
+    integral_re (integrand_integrable n P Q).restrict
+  rw [integral_neg,hr,envelope_mass] at hi
+  change arc n P Q (S \ U) - _ ≤ _
+  linarith only [arc_remove n P Q hS hU,hi]
+
+theorem projected_subset (n : ℕ) (P Q : Finset ℕ) (S : Set ℝ)
+    {a b c u v : ℝ} (hb : 0 ≤ b) (hc : 0 ≤ c)
+    (hu : ∀ y : ℝ, 0 ≤ y → u*y ≤ a+c*y^2)
+    (hv : ∀ x : ℝ, 0 ≤ x → x*v ≤ a+b*x^2) :
+    projected n P Q S a b c ⊆ jointLarge P Q S u v := by
+  intro x hx
+  have hlt : envelope P Q a b c x < |(integrand n P Q x).re| := lt_of_not_ge hx.2
+  have hphase : ‖phase (-(n:ℤ)) x‖ = 1 := by
+    unfold phase
+    rw [Complex.norm_exp]
+    simp
+  have h : a+b*‖wave P x‖^2+c*‖wave Q x‖^2 < ‖wave P x‖ * ‖wave Q x‖ := by
+    have z := hlt.trans_le (Complex.abs_re_le_norm _)
+    rw [integrand,norm_mul,norm_mul,hphase,mul_one] at z
+    exact z
+  refine ⟨hx.1,?_,?_⟩
+  · by_contra! hle
+    linarith only [h,hu _ (norm_nonneg (wave Q x)),mul_nonneg hb (sq_nonneg ‖wave P x‖),
+      mul_le_mul_of_nonneg_right hle (norm_nonneg (wave Q x))]
+  · by_contra! hle
+    linarith only [h,hv _ (norm_nonneg (wave P x)),mul_nonneg hc (sq_nonneg ‖wave Q x‖),
+      mul_le_mul_of_nonneg_left hle (norm_nonneg (wave P x))]
+
+theorem projected_sufficient {n : ℕ} {P Q : Finset ℕ} {S : Set ℝ} (hS : MeasurableSet S)
+    (hp : ∀ p ∈ P, p.Prime) (hq : ∀ q ∈ Q, q.Prime)
+    {a b c : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b) (hc : 0 ≤ c)
+    (hgain : a+b*P.card+c*Q.card < arc n P Q S + arc n P Q (projected n P Q Sᶜ a b c)) :
+    ∃ p q : ℕ, p.Prime ∧ q.Prime ∧ p+q=n := by
+  by_contra h
+  linarith only [no_pair_minor P Q hS hp hq h, hgain,
+    projection_bound n P Q hS.compl ha hb hc]
+
+end GoldbachCircle
+end
+
 
 #print axioms GoldbachCircle.phase_add
 #print axioms GoldbachCircle.phase_continuous
@@ -657,3 +753,7 @@ end
 #print axioms GoldbachCircle.wave_expand
 #print axioms GoldbachCircle.combine_targets
 #print axioms GoldbachCircle.arc_comm
+#print axioms GoldbachCircle.envelope_mass
+#print axioms GoldbachCircle.projection_bound
+#print axioms GoldbachCircle.projected_subset
+#print axioms GoldbachCircle.projected_sufficient
