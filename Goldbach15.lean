@@ -720,11 +720,15 @@ theorem exists_maximalFactors (E : Finset (ℕ × ℕ)) :
   have hne : e ∉ U := fun h => hn ⟨e,h,Or.inl rfl⟩
   have hi : factorMatching (insert e U) := by
     intro a ha b hb h
-    rcases mem_insert.mp ha with rfl|ha <;> rcases mem_insert.mp hb with rfl|hb
-    · rfl
-    · exact (hn ⟨_,hb,h⟩).elim
-    · exact (hn ⟨_,ha,h.imp Eq.symm Eq.symm⟩).elim
-    · exact hm _ ha _ hb h
+    rcases mem_insert.mp ha with hae|hau
+    · rcases mem_insert.mp hb with hbe|hbu
+      · exact hae.trans hbe.symm
+      · subst a
+        exact (hn ⟨b,hbu,h⟩).elim
+    · rcases mem_insert.mp hb with hbe|hbu
+      · subst b
+        exact (hn ⟨a,hau,h.imp Eq.symm Eq.symm⟩).elim
+      · exact hm a hau b hbu h
   have hle := hmax (insert e U) (mem_filter.mpr
     ⟨mem_powerset.mpr (insert_subset_iff.mpr ⟨he,hUE⟩),hi⟩)
   rw [card_insert_of_not_mem hne] at hle
