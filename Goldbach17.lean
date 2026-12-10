@@ -262,6 +262,39 @@ theorem kernel_sufficient {N : ℕ} {P : Finset ℕ} (hp : ∀ p ∈ P, p.Prime)
 end GoldbachParity
 end
 
+noncomputable section
+namespace GoldbachParity
+open Finset ArithmeticFunction
+set_option autoImplicit false
+
+theorem mob_cancel (d k : ℕ) :
+    mob (d*k) * mob d = if d.Coprime k then mob d^2 * mob k else 0 := by
+  by_cases h : d.Coprime k
+  · rw [if_pos h]
+    unfold mob
+    rw [isMultiplicative_moebius.map_mul_of_coprime h,Int.cast_mul]
+    ring
+  · have hs : ¬Squarefree (d*k) := fun hx => h (Nat.coprime_of_squarefree_mul hx)
+    rw [if_neg h]
+    simp [mob,moebius_eq_zero_of_not_squarefree hs]
+
+def cofactor (s : ℝ) (n : ℕ) : ℝ :=
+  ∑ d ∈ n.divisors,
+    (if d.Coprime (n/d) then mob d^2 * mob (n/d) else 0) * max (s-Real.log d) 0
+
+theorem twist_cofactor (N : ℕ) (P : Finset ℕ) (s : ℝ) :
+    twist N P s = ∑ p ∈ P, cofactor s (N-p) := by
+  unfold twist cut cofactor
+  apply sum_congr rfl
+  intro p _
+  rw [mul_sum]
+  apply sum_congr rfl
+  intro d hd
+  rw [← mob_cancel d ((N-p)/d),Nat.mul_div_cancel' (Nat.dvd_of_mem_divisors hd),mul_assoc]
+
+end GoldbachParity
+end
+
 /- D2-D3. u and v denote respectively the prime indicators at the left
 and right endpoints. The inputs l and m stand for their Liouville signs. -/
 noncomputable section
@@ -313,6 +346,75 @@ theorem dual_sum (I : Finset ℕ) (u v l m R j W U : ℕ → ℝ)
 
 end GoldbachParity
 end
+noncomputable section
+namespace GoldbachParity
+open ArithmeticFunction Finset
+set_option autoImplicit false
+
+def primeBit (n : ℕ) : ℝ := if n.Prime then 1 else 0
+def liouSign (n : ℕ) : ℝ := (-1:ℝ)^(cardFactors n)
+
+theorem liou_mul {m n : ℕ} (hm : m ≠ 0) (hn : n ≠ 0) :
+    liouSign (m*n) = liouSign m * liouSign n := by
+  unfold liouSign
+  rw [cardFactors_mul hm hn,pow_add]
+
+theorem bit_odd (n : ℕ) : primeBit n ≤ oddProj (liouSign n) := by
+  by_cases h : n.Prime
+  · norm_num [primeBit,h,oddProj,liouSign,cardFactors_apply_prime h]
+  have hs (k : ℕ) : (-1:ℝ)^k = 1 ∨ (-1:ℝ)^k = -1 := by
+    induction k with
+    | zero => exact Or.inl (pow_zero _)
+    | succ k ih =>
+      rcases ih with hk | hk
+      · right
+        rw [pow_succ,hk,one_mul]
+      · left
+        rw [pow_succ,hk]
+        norm_num
+  unfold primeBit oddProj liouSign
+  rw [if_neg h]
+  rcases hs (cardFactors n) with hk | hk <;> rw [hk] <;> norm_num
+
+def roughCost (R j : ℕ → ℝ) (n : ℕ) : ℝ :=
+  tripleCharge (primeBit n) (liouSign n) (R n) (j n)
+
+def dualBase (N : ℕ) (I : Finset ℕ) (R j W U : ℕ → ℝ) : ℝ :=
+  (∑ p ∈ I, primeBit p * W (N-p)) - ∑ p ∈ I, roughCost R j (N-p) * U p
+
+def dualError (N : ℕ) (I : Finset ℕ) (R j W U : ℕ → ℝ) : ℝ :=
+  ∑ p ∈ I, (primeBit p * liouSign (N-p) * W (N-p) -
+    roughCost R j (N-p) * liouSign p * U p)
+
+theorem dual_goldbach {N : ℕ} {I : Finset ℕ} {R j W U : ℕ → ℝ}
+    (h : ∀ p ∈ I, p ≤ N ∧ 0 ≤ R (N-p) ∧ R (N-p) ≤ 1 ∧ 0 ≤ j (N-p) ∧
+      W (N-p) ≤ R (N-p)*(1-j (N-p)/2) ∧ primeBit p ≤ U p)
+    (hgap : dualError N I R j W U < dualBase N I R j W U) :
+    ∃ p q : ℕ, p.Prime ∧ q.Prime ∧ p+q=N := by
+  have h0 (n : ℕ) : 0 ≤ primeBit n := by unfold primeBit; split <;> norm_num
+  have he (n : ℕ) : primeBit n * primeBit n = primeBit n := by
+    unfold primeBit
+    split <;> norm_num
+  have hh : dualBase N I R j W U - dualError N I R j W U ≤
+      2 * ∑ p ∈ I, primeBit p * primeBit (N-p) := by
+    apply dual_sum I primeBit (fun p => primeBit (N-p)) liouSign (fun p => liouSign (N-p))
+      (fun p => R (N-p)) (fun p => j (N-p)) (fun p => W (N-p)) U
+    intro p hp
+    exact ⟨h0 _,h0 _,he _,bit_odd _,bit_odd _,(h p hp).2⟩
+  by_contra hbad
+  have hz : (∑ p ∈ I, primeBit p * primeBit (N-p)) = 0 := by
+    apply sum_eq_zero
+    intro p hp
+    by_cases hv : p.Prime
+    · have hq : ¬(N-p).Prime := fun hq =>
+        hbad ⟨p,N-p,hv,hq,Nat.add_sub_of_le (h p hp).1⟩
+      simp [primeBit,hq]
+    · simp [primeBit,hv]
+  rw [hz] at hh
+  linarith only [hgap,hh]
+
+end GoldbachParity
+end
 
 #print axioms GoldbachParity.complement_mob
 #print axioms GoldbachParity.signed_center
@@ -328,5 +430,10 @@ end
 #print axioms GoldbachParity.bound_by_class_sum
 #print axioms GoldbachParity.kernel_identity
 #print axioms GoldbachParity.kernel_sufficient
+#print axioms GoldbachParity.mob_cancel
+#print axioms GoldbachParity.twist_cofactor
 #print axioms GoldbachParity.dual_point
 #print axioms GoldbachParity.dual_sum
+#print axioms GoldbachParity.liou_mul
+#print axioms GoldbachParity.bit_odd
+#print axioms GoldbachParity.dual_goldbach
