@@ -58,7 +58,7 @@ theorem band {N : ℕ} {X a b : ℝ} (hn : 256 ≤ N)
   obtain ⟨hl,hu⟩ := comparison hn
   constructor <;> linarith only [hl,hu,ha,ha',hb,hb',hc,he]
 
-theorem band_of_estimates {N : ℕ} {X : ℝ} (hn : 256 ≤ N) (hx : 0 < X)
+theorem band_of_estimates {N : ℕ} {X : ℝ} (hn : 256 ≤ N)
     (ha : 4458144 * X ≤ 1000000 * A N) (ha' : 1000000 * A N ≤ 4527172 * X)
     (hb : 17394280 * X ≤ 1000000 * B N)
     (hb' : 1000000 * B N ≤ 17619443 * X)
@@ -68,7 +68,7 @@ theorem band_of_estimates {N : ℕ} {X : ℝ} (hn : 256 ≤ N) (hx : 0 < X)
     100000 * (D N - good N) ≤ 1327053 * X ∧ 1258892 * X ≤ 100000 * D N := by
   obtain ⟨hl,hu⟩ := comparison hn
   have hg : 0 ≤ good N := count_nonneg _ _ _
-  refine ⟨?_,?_,?_⟩ <;> linarith only [hl,hu,ha,ha',hb,hb',hc,he,hg,hx]
+  refine ⟨?_,?_,?_⟩ <;> linarith only [hl,hu,ha,ha',hb,hb',hc,he,hg]
 
 theorem product_test {N : ℕ} {X : ℝ} (hn : 256 ≤ N) (hx : 0 < X)
     (ha : 4458144 * X ≤ 1000000 * A N)
@@ -141,7 +141,7 @@ theorem calibration {K V a : ℝ} (hk : K ≠ 1) (n : ℕ) :
   unfold mix tilt
   generalize a / (V * Real.log n) = y
   field_simp
-  <;> ring
+  ring
 
 theorem model_agrees {N w : ℕ} {S : Finset ℕ} (hw : w ≤ N/16)
     (hh : 1 ∈ S) (hr : ∀ r ∈ S, 0 < r ∧ r ≤ N/16) (V a : ℝ) :
@@ -246,6 +246,96 @@ theorem signed_model {N w : ℕ} {S : Finset ℕ} {V X ε : ℝ}
 end GoldbachBalance
 end
 
+noncomputable section
+namespace GoldbachBalance
+open Finset GoldbachProducts
+set_option autoImplicit false
+
+/-- Two elementary divisor tests only. No primality test in this predicate. -/
+def full (N s n : ℕ) : Prop :=
+  (∀ d : ℕ, 2 ≤ d → d ∣ n → N < d^s) ∧
+  ∃ d : ℕ, d ∣ n ∧ 2 ≤ d ∧ d < n
+
+/-- Remove primes in the calibrated model via a proper divisor. -/
+def byDivisor (F : ℕ → ℝ) (n : ℕ) : ℝ := by
+  classical
+  exact if ∃ d : ℕ, d ∣ n ∧ 2 ≤ d ∧ d < n then F n else 0
+
+theorem byDivisor_eq {n : ℕ} (hn : 2 ≤ n) (F : ℕ → ℝ) :
+    byDivisor F n = rest F n := by
+  classical
+  unfold byDivisor rest
+  by_cases hp : n.Prime
+  · rw [if_neg (mt (Nat.not_prime_iff_exists_dvd_lt hn).mpr (not_not.mpr hp)),if_pos hp]
+  · rw [if_pos ((Nat.not_prime_iff_exists_dvd_lt hn).mp hp),if_neg hp]
+
+theorem centered {N : ℕ} {F : ℕ → ℝ} {X ε : ℝ}
+    (hn : 256 ≤ N) (hf : agrees N F)
+    (h1 : |corr N F F - X| ≤ ε)
+    (h2 : |corr N prime F - X| ≤ ε)
+    (h3 : |corr N F prime - X| ≤ ε) :
+    |corr N (byDivisor F) (byDivisor F) + X - good N| ≤ 3*ε := by
+  have hc : corr N (byDivisor F) (byDivisor F) = corr N (rest F) (rest F) := by
+    unfold corr
+    apply sum_congr rfl
+    intro p hi
+    obtain ⟨hl,hu⟩ := mem_Ioc.mp hi
+    rw [byDivisor_eq (by omega : 2 ≤ p),byDivisor_eq (by omega : 2 ≤ N-p)]
+  rw [hc,transfer hf hf]
+  rw [abs_le] at h1 h2 h3 ⊢
+  constructor <;> linarith
+
+theorem full_iff {N s n : ℕ} (hn : 2 ≤ n) :
+    full N s n ↔ rough N s n ∧ ¬n.Prime := by
+  rw [full,Nat.not_prime_iff_exists_dvd_lt hn]
+  constructor
+  · rintro ⟨h,g⟩
+    exact ⟨fun p hp hd => h p hp.two_le hd,g⟩
+  · rintro ⟨h,g⟩
+    refine ⟨?_,g⟩
+    intro d h2 hd
+    obtain ⟨p,hp,hpd⟩ := Nat.exists_prime_and_dvd (by omega : d ≠ 1)
+    exact (h p hp (dvd_trans hpd hd)).trans_le
+      (Nat.pow_le_pow_left (Nat.le_of_dvd (by omega : 0 < d) hpd) s)
+
+def total (N s : ℕ) := count N (full N s) (full N s)
+def cross (N s : ℕ) := count N (rough N s) (full N s)
+
+theorem full_difference {N s : ℕ} (hn : 256 ≤ N) (hs : 2 ≤ s) :
+    total N s - good N = cross N s - leftRough N s := by
+  classical
+  unfold total good cross leftRough
+  simp only [count_sum,← sum_sub_distrib]
+  apply sum_congr rfl
+  intro p hi
+  obtain ⟨h1,h2⟩ := window_large hn hi hs
+  obtain ⟨hl,hu⟩ := mem_Ioc.mp hi
+  have he := full_iff (N:=N) (s:=s) (by omega : 2 ≤ p)
+  have he' := full_iff (N:=N) (s:=s) (by omega : 2 ≤ N-p)
+  by_cases hp : p.Prime
+  · by_cases hq : (N-p).Prime
+    · simp [he,he',hp,hq,prime_rough hq h2]
+    · simp [he,he',hp,hq,prime_rough hp h1]
+  · simp [he,hp]
+
+theorem full_band {N s : ℕ} {X b u v : ℝ} (hn : 256 ≤ N) (hs : 2 ≤ s)
+    (hl : v*b*X ≤ cross N s) (hu : cross N s ≤ u*b*X)
+    (hpl : v*X ≤ leftRough N s) (hpu : leftRough N s ≤ u*X) :
+    (v*b-u)*X ≤ total N s - good N ∧ total N s - good N ≤ (u*b-v)*X := by
+  rw [full_difference hn hs]
+  constructor <;> linarith only [hl,hu,hpl,hpu]
+
+theorem full24_test {N : ℕ} {X : ℝ} (hn : 256 ≤ N) (hx : 0 < X)
+    (hm : 1000000 * (cross N 24 - leftRough N 24) ≤ 154626314 * X)
+    (ht : 15463 * X ≤ 100 * total N 24) :
+    GoldbachCircle.Represented N ∧ 368 * X ≤ 100000 * good N := by
+  rw [← full_difference hn (by decide : 2 ≤ 24)] at hm
+  have h : 368 * X ≤ 100000 * good N := by linarith only [hx,hm,ht]
+  exact ⟨represented (by linarith only [hx,h]),h⟩
+
+end GoldbachBalance
+end
+
 #print axioms GoldbachBalance.exact_switch
 #print axioms GoldbachBalance.exact_difference
 #print axioms GoldbachBalance.tail_control
@@ -266,3 +356,9 @@ end
 #print axioms GoldbachBalance.transfer_error
 #print axioms GoldbachBalance.criterion
 #print axioms GoldbachBalance.signed_model
+#print axioms GoldbachBalance.byDivisor_eq
+#print axioms GoldbachBalance.centered
+#print axioms GoldbachBalance.full_iff
+#print axioms GoldbachBalance.full_difference
+#print axioms GoldbachBalance.full_band
+#print axioms GoldbachBalance.full24_test
