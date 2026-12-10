@@ -554,7 +554,7 @@ theorem arc_remove (n : ℕ) (P Q : Finset ℕ) {S U : Set ℝ} (hs : Measurable
     (hu : MeasurableSet U) :
     arc n P Q (S ∩ U) + arc n P Q (S \ U) = arc n P Q S := by
   have h : Disjoint (S ∩ U) (S \ U) := Set.disjoint_left.mpr (fun _ ha hb => hb.2 ha.2)
-  have he : (S ∩ U) ∪ (S \ U) = S := by ext x; simp; tauto
+  have he : (S ∩ U) ∪ (S \ U) = S := by ext x; simp
   unfold arc
   rw [← Complex.add_re, ← setIntegral_union h (hs.diff hu)
     (integrand_integrable n P Q).integrableOn (integrand_integrable n P Q).integrableOn, he]
@@ -643,3 +643,17 @@ theorem packet_strict {r : ℕ} [NeZero r] {N : ℕ} (he : Even N)
 end GoldbachCircle
 end
 
+
+#print axioms GoldbachCircle.phase_add
+#print axioms GoldbachCircle.phase_continuous
+#print axioms GoldbachCircle.integrand_expand
+#print axioms GoldbachCircle.phase_integrable
+#print axioms GoldbachCircle.integrand_integrable
+#print axioms GoldbachCircle.mem_unitsAt
+#print axioms GoldbachCircle.unit_of_reductions
+#print axioms GoldbachCircle.phase_neg
+#print axioms GoldbachCircle.wave_continuous
+#print axioms GoldbachCircle.wave_integrable
+#print axioms GoldbachCircle.wave_expand
+#print axioms GoldbachCircle.combine_targets
+#print axioms GoldbachCircle.arc_comm
