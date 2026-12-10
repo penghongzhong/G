@@ -5034,10 +5034,13 @@ theorem equal_three_stats :
       exact ⟨by decide, by norm_num⟩
   have hB : (exampleB.filter fun p => Nat.Prime (2312-p)) = ∅ := by
     ext p
-    simp only [mem_filter, notMem_empty, iff_false]
-    rintro ⟨hp,hq⟩
-    simp only [exampleB,mem_insert,mem_singleton] at hp
-    rcases hp with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> norm_num at hq
+    rw [mem_filter]
+    constructor
+    · rintro ⟨hp,hq⟩
+      simp only [exampleB,mem_insert,mem_singleton] at hp
+      rcases hp with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> norm_num at hq
+    · intro hp
+      simp at hp
   refine ⟨?_,?_,?_,?_,?_,?_⟩
   · decide +kernel
   · decide +kernel
@@ -5069,4 +5072,60 @@ theorem no_three_stat_test :
 #print axioms no_three_stat_test
 #check main_sieve
 #check no_three_stat_test
+end GoldbachSieve
+
+/- Dual certificate for all normalized cubic pointwise minorants, on a
+   finite family of hit counts. No assumptions on the distribution. -/
+namespace GoldbachSieve
+open Finset
+set_option autoImplicit false
+noncomputable def evalCubic (u v w x : ℝ) :=
+  1 + u*x + v*x*(x-1) + w*x*(x-1)*(x-2)
+
+set_option maxHeartbeats 800000 in
+theorem cubic_dual_point (u v w a x : ℝ) :
+    (a-1)*(a*(a+1)*(evalCubic u v w x - (1-x)) -
+       ((2*a-1)*(x*(x-1)) - x*(x-1)*(x-2))) =
+    ((a+1) * evalCubic u v w 1) * (x*(a-x)*(a+1-x)) +
+    ((a+1) * evalCubic u v w a) * ((a-1)*(x*(x-1))-x*(x-1)*(x-2)) +
+    ((a-1) * evalCubic u v w (a+1)) * (x*(x-1)*(x-2)-(a-2)*(x*(x-1))) := by
+  unfold evalCubic
+  ring
+
+theorem slot_nonneg (a k : ℕ) :
+    0 ≤ (k:ℝ)*((a:ℝ)-k)*(a+1-(k:ℝ)) := by
+  rcases le_or_gt k a with h|h
+  · have hl : (k:ℝ) ≤ a := by exact_mod_cast h
+    exact mul_nonneg (mul_nonneg (Nat.cast_nonneg _) (by linarith)) (by linarith)
+  · have hl : (a:ℝ)+1 ≤ k := by exact_mod_cast (show a+1 ≤ k by omega)
+    exact mul_nonneg_of_nonpos_of_nonpos
+      (mul_nonpos_of_nonneg_of_nonpos (Nat.cast_nonneg _) (by linarith)) (by linarith)
+
+set_option maxHeartbeats 800000 in
+theorem cubic_optimal (P : Finset ℕ) (k : ℕ → ℕ) (a : ℕ) (ha : 2 ≤ a)
+    (u v w : ℝ) (h : ∀ j : ℕ, 1 ≤ j → evalCubic u v w j ≤ 0)
+    (B C : ℝ) (hB : B = ∑ p ∈ P, (k p:ℝ)*((k p:ℝ)-1))
+    (hC : C = ∑ p ∈ P, (k p:ℝ)*((k p:ℝ)-1)*((k p:ℝ)-2))
+    (hlo : ((a:ℝ)-2)*B ≤ C) (hhi : C ≤ ((a:ℝ)-1)*B) :
+    (a:ℝ)*(a+1)*((∑ p ∈ P, evalCubic u v w (k p)) -
+      ∑ p ∈ P, (1-(k p:ℝ))) ≤ (2*(a:ℝ)-1)*B - C := by
+  have ha' : 2 ≤ (a:ℝ) := by exact_mod_cast ha
+  have hu : evalCubic u v w 1 ≤ 0 := by simpa using h 1 le_rfl
+  have hv := h a (by omega)
+  have hw : evalCubic u v w ((a:ℝ)+1) ≤ 0 := by simpa using h (a+1) (by omega)
+  have hs := sum_congr (s₁ := P) (s₂ := P) rfl
+    (fun p _ => cubic_dual_point u v w a (k p))
+  simp only [sum_add_distrib, sum_sub_distrib, ← mul_sum, ← hB, ← hC] at hs
+  have hz : 0 ≤ ∑ p ∈ P, (k p:ℝ)*((a:ℝ)-k p)*(a+1-(k p:ℝ)) :=
+    sum_nonneg (fun p _ => slot_nonneg a (k p))
+  have h₁ := mul_nonpos_of_nonpos_of_nonneg
+    (mul_nonpos_of_nonneg_of_nonpos (show 0 ≤ (a:ℝ)+1 by linarith) hu) hz
+  have h₂ := mul_nonpos_of_nonpos_of_nonneg
+    (mul_nonpos_of_nonneg_of_nonpos (show 0 ≤ (a:ℝ)+1 by linarith) hv) (sub_nonneg.mpr hhi)
+  have h₃ := mul_nonpos_of_nonpos_of_nonneg
+    (mul_nonpos_of_nonneg_of_nonpos (show 0 ≤ (a:ℝ)-1 by linarith) hw) (sub_nonneg.mpr hlo)
+  have hn := hs.trans_le (add_nonpos (add_nonpos h₁ h₂) h₃)
+  exact sub_nonpos.mp (nonpos_of_mul_nonpos_right hn (by linarith : 0 < (a:ℝ)-1))
+
+#print axioms cubic_optimal
 end GoldbachSieve
