@@ -4967,3 +4967,83 @@ end
 
 #check GoldbachSieve.cube_root_iff
 #print axioms GoldbachSieve.cube_root_iff
+
+/- A single application of the asymptotic theorem. Even after omitting
+an exceptional set of size at most N^α, any cover of the remaining
+outer pool by middle factors has to pay a positive reciprocal sum. -/
+namespace GoldbachSieve
+open Finset GoldbachAudit Filter GoldbachSaturatedEnvelope
+set_option autoImplicit false
+
+theorem main_sieve {α : ℝ} (ha : α < 1) :
+    ∃ θ ε : ℝ, 0 < θ ∧ θ < 1/2 ∧ 0 < ε ∧
+    ∃ b : ℕ → ℕ, Monotone b ∧ Tendsto b atTop atTop ∧
+      Tendsto (fun n => recip (trialSet (b n))) atTop atTop ∧
+    ∃ L : ℕ, ∀ N : ℕ, L ≤ N → Even N →
+      (b N)^2 ≤ N ∧
+      (∀ S : Finset ℕ, S ⊆ middleTrials (b N) θ N → recip S ≤ ε →
+         (N:ℝ)^α < (surviving (outerPool (b N) θ N) (trimmedHits N S)).card) ∧
+      (∀ S E : Finset ℕ, S ⊆ middleTrials (b N) θ N → (E.card:ℝ) ≤ (N:ℝ)^α →
+        (∀ p ∈ outerPool (b N) θ N, p ∉ E → (trimmedHits N S p).Nonempty) →
+        ε < recip S) ∧
+      (Represented N ↔ hitOne (outerPool (b N) θ N) (middleHits (b N) θ N) <
+        (outerPool (b N) θ N).card + extraHits (outerPool (b N) θ N) (middleHits (b N) θ N)) := by
+  obtain ⟨θ,ε,ht,hu,he,b,hb,htend,hdiv,L,hL⟩ := rising_sieve ha
+  refine ⟨θ,ε,ht,hu,he,b,hb,htend,hdiv,L+6,?_⟩
+  intro N hn hev
+  obtain ⟨hB,hR⟩ := hL N (by omega) hev
+  refine ⟨hB,fun S hs hc => middle_many hR hs hc,?_,excess_iff θ (by omega) hB⟩
+  intro S E hs hec hhit
+  by_contra! hc
+  have hsub : surviving (outerPool (b N) θ N) (trimmedHits N S) ⊆ E := by
+    intro p hp
+    obtain ⟨hi,hzero⟩ := mem_filter.mp hp
+    by_contra hnot
+    exact (Nat.ne_of_gt (card_pos.mpr (hhit p hi hnot))) hzero
+  have hle : ((surviving (outerPool (b N) θ N) (trimmedHits N S)).card:ℝ) ≤ E.card :=
+    by exact_mod_cast card_le_card hsub
+  exact (not_lt_of_ge (hle.trans hec)) (middle_many hR hs hc)
+
+/- Two subsets of the same initial pool. Equality of the first three
+factorial moments need not determine positivity on arbitrary subfamilies. -/
+def exampleA : Finset ℕ := {3,11,13,23,47,101,149,167}
+def exampleB : Finset ℕ := {5,7,17,29,37,41,79,89}
+
+def threeStats (P : Finset ℕ) : ℕ × ℕ × ℕ × ℕ :=
+  (P.card,hitOne P (reducedList 2312),hitTwo P (reducedList 2312),
+    hitThree P (reducedList 2312))
+
+def actualPairs (P : Finset ℕ) :=
+  (P.filter fun p => Nat.Prime (2312-p)).card
+
+set_option maxRecDepth 16384 in
+set_option maxHeartbeats 6000000 in
+theorem equal_three_stats :
+    (∀ p ∈ exampleA, Nat.Prime p ∧ 2*p ≤ 2312 ∧ Rough 2 (2312-p)) ∧
+    (∀ p ∈ exampleB, Nat.Prime p ∧ 2*p ≤ 2312 ∧ Rough 2 (2312-p)) ∧
+    threeStats exampleA = (8,16,24,24) ∧ threeStats exampleB = (8,16,24,24) ∧
+    actualPairs exampleA = 1 ∧ actualPairs exampleB = 0 := by
+  refine ⟨?_,?_,?_,?_,?_,?_⟩ <;> decide
+
+theorem no_three_stat_test :
+    ¬ ∃ Test : (ℕ × ℕ × ℕ × ℕ) → Prop, ∀ P : Finset ℕ,
+      P ⊆ trialPool 2312 2 → (Test (threeStats P) ↔ 0 < actualPairs P) := by
+  rintro ⟨Test,h⟩
+  obtain ⟨ha,hb,hta,htb,hia,hib⟩ := equal_three_stats
+  have hi : ∀ P : Finset ℕ, (∀ p ∈ P, Nat.Prime p ∧ 2*p ≤ 2312 ∧ Rough 2 (2312-p)) →
+      P ⊆ trialPool 2312 2 := by
+    intro P hP p hp
+    obtain ⟨hpr,hle,hr⟩ := hP p hp
+    exact mem_filter.mpr ⟨mem_range.mpr (by omega),hpr,hr⟩
+  have h₁ := h exampleA (hi _ ha)
+  have h₂ := h exampleB (hi _ hb)
+  rw [hta,hia] at h₁
+  rw [htb,hib] at h₂
+  exact (Nat.lt_irrefl 0) (h₂.mp (h₁.mpr (by decide)))
+
+#print axioms main_sieve
+#print axioms equal_three_stats
+#print axioms no_three_stat_test
+#check main_sieve
+#check no_three_stat_test
+end GoldbachSieve
