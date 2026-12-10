@@ -576,17 +576,23 @@ theorem two_lowMarks {B Y q : ℕ} (hq : 0 < q) (hrough : Rough B q)
     · obtain ⟨r,hr⟩ := h
       refine ⟨r,(mem_filter.mp hr).1,?_⟩
       intro s hs
-      by_contra! hlt
-      exact (mem_erase.mp hs).1 (card_le_one.mp hu
-        (mem_filter.mpr ⟨(mem_erase.mp hs).2,by omega⟩) hr)
+      change Y < s
+      apply lt_of_not_ge
+      intro hlt
+      exact (mem_erase.mp hs).1 (card_le_one.mp hu s
+        (mem_filter.mpr ⟨(mem_erase.mp hs).2,hlt⟩) r hr)
     · obtain ⟨r,hr⟩ := card_pos.mp (show 0 < q.primeFactors.card by omega)
       refine ⟨r,hr,?_⟩
       intro s hs
-      by_contra! hlt
-      exact h ⟨s,mem_filter.mpr ⟨(mem_erase.mp hs).2,by omega⟩⟩
+      change Y < s
+      apply lt_of_not_ge
+      intro hlt
+      exact h ⟨s,mem_filter.mpr ⟨(mem_erase.mp hs).2,hlt⟩⟩
   have hbr : B+1 ≤ r := by
-    by_contra! hlt
-    exact hrough r (mem_Icc.mpr ⟨(Nat.prime_of_mem_primeFactors hr).two_le,by omega⟩)
+    change B < r
+    apply lt_of_not_ge
+    intro hlt
+    exact hrough r (mem_Icc.mpr ⟨(Nat.prime_of_mem_primeFactors hr).two_le,hlt⟩)
       (Nat.dvd_of_mem_primeFactors hr)
   have hc' : 4 ≤ (q.primeFactors.erase r).card := by
     have := card_erase_add_one hr
@@ -623,7 +629,7 @@ theorem short_of_few {N B p : ℕ} (hp : p ∈ trialPool N B) (hsq : Squarefree 
     · exact (not_le_of_gt (Nat.mul_lt_mul_of_pos_left hl hrp.pos)) hrb
   refine mem_filter.mpr ⟨pairPool_spec.mpr ⟨hp,hsq,?_,by simp⟩,hcard⟩
   intro r hr s hs hne
-  exact (hne (card_le_one.mp hcard hr hs)).elim
+  exact (hne (card_le_one.mp hcard r hr s hs)).elim
 
 noncomputable def credit (N B Y : ℕ) (P : Finset ℕ) : ℕ :=
   ∑ p ∈ P ∩ shortPool N B ∅, (2 - lowMarks Y (N-p))
@@ -684,6 +690,134 @@ theorem switch_sufficient {N B Y : ℕ} (hn : 4096^2 ≤ N) (he : Even N)
 #print axioms switch_lower
 #print axioms credit_upper
 #print axioms switch_sufficient
+end GoldbachSieve
+end
+
+/- The two coordinates are the two vertex classes of a bipartite graph. -/
+section
+namespace GoldbachSieve
+open Finset
+set_option autoImplicit false
+
+def factorMatching (U : Finset (ℕ × ℕ)) : Prop :=
+  ∀ e ∈ U, ∀ f ∈ U, e.1 = f.1 ∨ e.2 = f.2 → e = f
+
+def maximalFactors (E U : Finset (ℕ × ℕ)) : Prop :=
+  U ⊆ E ∧ factorMatching U ∧ ∀ e ∈ E, ∃ f ∈ U, e.1 = f.1 ∨ e.2 = f.2
+
+theorem exists_maximalFactors (E : Finset (ℕ × ℕ)) :
+    ∃ U, maximalFactors E U ∧ ∀ V ⊆ E, factorMatching V → V.card ≤ U.card := by
+  classical
+  let F := E.powerset.filter factorMatching
+  have h0 : F.Nonempty := ⟨∅,mem_filter.mpr
+    ⟨mem_powerset.mpr (empty_subset _),by simp [factorMatching]⟩⟩
+  obtain ⟨U,hu,hmax⟩ := exists_max_image F Finset.card h0
+  obtain ⟨hsub,hm⟩ := mem_filter.mp hu
+  have hUE := mem_powerset.mp hsub
+  refine ⟨U,⟨hUE,hm,?_⟩,fun V hv h => hmax V (mem_filter.mpr ⟨mem_powerset.mpr hv,h⟩)⟩
+  intro e he
+  by_contra hn
+  have hne : e ∉ U := fun h => hn ⟨e,h,Or.inl rfl⟩
+  have hi : factorMatching (insert e U) := by
+    intro a ha b hb h
+    rcases mem_insert.mp ha with rfl|ha <;> rcases mem_insert.mp hb with rfl|hb
+    · rfl
+    · exact (hn ⟨_,hb,h⟩).elim
+    · exact (hn ⟨_,ha,h.imp Eq.symm Eq.symm⟩).elim
+    · exact hm _ ha _ hb h
+  have hle := hmax (insert e U) (mem_filter.mpr
+    ⟨mem_powerset.mpr (insert_subset_iff.mpr ⟨he,hUE⟩),hi⟩)
+  rw [card_insert_of_not_mem hne] at hle
+  omega
+
+theorem factor_covered {N r s : ℕ} {T : Finset ℕ} (hr : r.Prime) (hs : s.Prime)
+    (hp : (N-r*s).Prime) (ht : r ∈ T) : N-r*s ∈ covered N T := by
+  have hpos := hp.pos
+  have hle : s ≤ N/r := (Nat.le_div_iff_mul_le hr.pos).mpr (by rw [mul_comm]; omega)
+  exact mem_biUnion.mpr ⟨r,ht,mem_image.mpr
+    ⟨s,mem_filter.mpr ⟨mem_range.mpr (by omega),hs,hp⟩,rfl⟩⟩
+
+theorem maximalFactors_cover {N : ℕ} {E U : Finset (ℕ × ℕ)} (hm : maximalFactors E U)
+    (hE : ∀ e ∈ E, e.1.Prime ∧ e.2.Prime ∧ (N-e.1*e.2).Prime) :
+    E.image (fun e => N-e.1*e.2) ⊆
+      covered N (U.image Prod.fst) ∪ covered N (U.image Prod.snd) := by
+  intro p hp
+  obtain ⟨e,he,rfl⟩ := mem_image.mp hp
+  obtain ⟨hr,hs,hp'⟩ := hE e he
+  obtain ⟨f,hf,h|h⟩ := hm.2.2 e he
+  · exact mem_union.mpr (Or.inl (factor_covered hr hs hp' (mem_image.mpr ⟨f,hf,h.symm⟩)))
+  · rw [mul_comm e.1 e.2] at hp' ⊢
+    exact mem_union.mpr (Or.inr (factor_covered hs hr hp' (mem_image.mpr ⟨f,hf,h.symm⟩)))
+
+#print axioms exists_maximalFactors
+#print axioms maximalFactors_cover
+end GoldbachSieve
+end
+
+/- No sieve loss is necessary on the large endpoints of a matching. -/
+section
+namespace GoldbachSieve
+open Finset
+set_option autoImplicit false
+
+theorem right_budget {N : ℕ} {T : Finset ℕ} (ht : ∀ s ∈ T, N.sqrt < s) :
+    (covered N T).card ≤ T.card * (N.sqrt+1) := by
+  have hb : ∀ s ∈ T, N/s ≤ N.sqrt := by
+    intro s hs
+    have h := ht s hs
+    have hi : N < (N.sqrt+1)*(N.sqrt+1) := Nat.lt_succ_sqrt N
+    have hd : N/s < N.sqrt+1 := (Nat.div_lt_iff_lt_mul (by omega : 0<s)).mpr
+      (hi.trans_le (Nat.mul_le_mul_left _ h))
+    omega
+  unfold covered
+  refine card_biUnion_le.trans ?_
+  calc
+    _ ≤ ∑ _s ∈ T, (N.sqrt+1) := by
+      apply sum_le_sum
+      intro s hs
+      refine card_image_le.trans ?_
+      unfold partners
+      exact (card_filter_le _ _).trans (by rw [card_range]; exact Nat.add_le_add_right (hb s hs) 1)
+    _ = _ := by simp
+
+theorem endpoint_budget {N : ℕ} (hn : 4096^2 ≤ N) (he : Even N)
+    {P R T : Finset ℕ} (hp : P ⊆ covered N R ∪ covered N T)
+    (hr : ∀ r ∈ R, r.Prime ∧ r^2 ≤ N) (ht : ∀ s ∈ T, N.sqrt < s) :
+    (P.card:ℝ) * Real.log (N:ℝ)^2 ≤ ceilingFactor N * recip R +
+      ((T.card * (N.sqrt+1) : ℕ):ℝ) * Real.log (N:ℝ)^2 := by
+  have h := (card_le_card hp).trans ((card_union_le _ _).trans
+    (Nat.add_le_add_left (right_budget ht) _))
+  have hh : (P.card:ℝ) ≤ ((covered N R).card:ℝ) + ((T.card * (N.sqrt+1) : ℕ):ℝ) := by
+    exact_mod_cast h
+  refine (mul_le_mul_of_nonneg_right hh (sq_nonneg _)).trans ?_
+  rw [add_mul]
+  exact add_le_add (covered_budget hn he hr) le_rfl
+
+/-- Selected left endpoints alone cover all but at most the number
+    of selected right endpoints times (floor(sqrt N)+1) primes. -/
+theorem matching_escape {N : ℕ} {E U : Finset (ℕ × ℕ)} (hm : maximalFactors E U)
+    (hE : ∀ e ∈ E, e.1.Prime ∧ e.2.Prime ∧ (N-e.1*e.2).Prime)
+    (hlarge : ∀ e ∈ E, N.sqrt < e.2) :
+    ((E.filter (fun e => e.1 ∉ U.image Prod.fst)).image
+      (fun e => N-e.1*e.2)).card ≤ U.card * (N.sqrt+1) := by
+  have ht : ∀ s ∈ U.image Prod.snd, N.sqrt < s := by
+    intro s hs
+    obtain ⟨e,he,rfl⟩ := mem_image.mp hs
+    exact hlarge e (hm.1 he)
+  refine (card_le_card ?_).trans ((right_budget ht).trans
+    (Nat.mul_le_mul_right _ card_image_le))
+  intro p hp
+  obtain ⟨e,he,rfl⟩ := mem_image.mp hp
+  obtain ⟨he',hout⟩ := mem_filter.mp he
+  obtain ⟨f,hf,h|h⟩ := hm.2.2 e he'
+  · exact (hout (mem_image.mpr ⟨f,hf,h.symm⟩)).elim
+  · obtain ⟨hr,hs,hp'⟩ := hE e he'
+    rw [mul_comm e.1 e.2] at hp' ⊢
+    exact factor_covered hs hr hp' (mem_image.mpr ⟨f,hf,h.symm⟩)
+
+#print axioms right_budget
+#print axioms endpoint_budget
+#print axioms matching_escape
 end GoldbachSieve
 end
 
