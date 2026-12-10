@@ -478,6 +478,78 @@ theorem dual_goldbach {N : ℕ} {I : Finset ℕ} {R j W U : ℕ → ℝ}
 end GoldbachParity
 end
 
+
+/- Strip the sign at d.  The cost of replacing mu(q) with lambda(q)
+   is supported only on nonsquarefree q. -/
+noncomputable section
+namespace GoldbachParity
+open Finset ArithmeticFunction
+set_option autoImplicit false
+
+theorem mob_liou (d : ℕ) : mob d * liouSign d = mob d^2 := by
+  by_cases hd : Squarefree d
+  · have he : mob d = liouSign d := by
+      unfold mob liouSign
+      rw [moebius_apply_of_squarefree hd]
+      simp
+    rw [he,sq]
+  · simp [mob,moebius_eq_zero_of_not_squarefree hd]
+
+def quotientSum (N : ℕ) (P : Finset ℕ) (K : ℝ → ℝ) : ℝ :=
+  ∑ p ∈ P, ∑ d ∈ (N-p).divisors,
+    mob d ^ 2 * K (mid N - Real.log d) * liouSign ((N-p)/d)
+
+def squareCost (N : ℕ) (P : Finset ℕ) (K : ℝ → ℝ) : ℝ :=
+  ∑ p ∈ P, if Squarefree (N-p) then 0 else |fixedHalf N K (N-p)|
+
+theorem quotient_identity (N : ℕ) (P : Finset ℕ) (K : ℝ → ℝ) :
+    quotientSum N P K = ∑ p ∈ P, liouSign (N-p) * fixedHalf N K (N-p) := by
+  unfold quotientSum fixedHalf
+  apply sum_congr rfl
+  intro p _
+  rw [mul_sum]
+  apply sum_congr rfl
+  intro d hd
+  obtain ⟨h,h0⟩ := Nat.mem_divisors.mp hd
+  have hd0 := (Nat.pos_of_dvd_of_pos h (Nat.pos_of_ne_zero h0)).ne'
+  have hk0 : (N-p)/d ≠ 0 := by
+    intro hz
+    have he := Nat.mul_div_cancel' h
+    rw [hz,mul_zero] at he
+    exact h0 he.symm
+  have hl := liou_mul hd0 hk0
+  rw [Nat.mul_div_cancel' h] at hl
+  rw [hl,← mob_liou d]
+  ring
+
+theorem square_error (N : ℕ) (P : Finset ℕ) (K : ℝ → ℝ) :
+    |fixedTwist N P K - quotientSum N P K| ≤ squareCost N P K := by
+  rw [fixed_classes,quotient_identity,← sum_sub_distrib]
+  apply (abs_sum_le_sum_abs _ _).trans
+  apply sum_le_sum
+  intro p _
+  by_cases h : Squarefree (N-p)
+  · have he : mob (N-p) = liouSign (N-p) := by
+      unfold mob liouSign
+      rw [moebius_apply_of_squarefree h]
+      simp
+    rw [if_pos h, he, sub_self,abs_zero]
+  · rw [if_neg h]
+    simp [mob,moebius_eq_zero_of_not_squarefree h,abs_mul,liouSign]
+
+theorem quotient_sufficient {N : ℕ} {P : Finset ℕ} (hp : ∀ p ∈ P, p.Prime)
+    (K : ℝ → ℝ) {A B C D : ℝ}
+    (ha : A ≤ ∑ p ∈ P, mob (N-p)^2 * half K (N-p))
+    (hb : (∑ p ∈ P, mob (N-p)^2 * |full K (N-p)|) ≤ B)
+    (hc : shiftCost N P K ≤ C) (hd : squareCost N P K ≤ D)
+    (ht : quotientSum N P K < A-B-C-D) :
+    ∃ p q : ℕ, p.Prime ∧ q.Prime ∧ p+q=N := by
+  apply fixed_sufficient hp K ha hb hc
+  linarith only [ht,(abs_le.mp ((square_error N P K).trans hd)).2]
+
+end GoldbachParity
+end
+
 #print axioms GoldbachParity.complement_mob
 #print axioms GoldbachParity.signed_center
 #print axioms GoldbachParity.centered_squarefree
@@ -502,3 +574,7 @@ end
 #print axioms GoldbachParity.liou_mul
 #print axioms GoldbachParity.bit_odd
 #print axioms GoldbachParity.dual_goldbach
+#print axioms GoldbachParity.mob_liou
+#print axioms GoldbachParity.quotient_identity
+#print axioms GoldbachParity.square_error
+#print axioms GoldbachParity.quotient_sufficient
