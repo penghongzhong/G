@@ -5016,14 +5016,37 @@ def threeStats (P : Finset ℕ) : ℕ × ℕ × ℕ × ℕ :=
 def actualPairs (P : Finset ℕ) :=
   (P.filter fun p => Nat.Prime (2312-p)).card
 
-set_option maxRecDepth 16384 in
+set_option maxRecDepth 2500 in
 set_option maxHeartbeats 6000000 in
 theorem equal_three_stats :
     (∀ p ∈ exampleA, Nat.Prime p ∧ 2*p ≤ 2312 ∧ Rough 2 (2312-p)) ∧
     (∀ p ∈ exampleB, Nat.Prime p ∧ 2*p ≤ 2312 ∧ Rough 2 (2312-p)) ∧
     threeStats exampleA = (8,16,24,24) ∧ threeStats exampleB = (8,16,24,24) ∧
     actualPairs exampleA = 1 ∧ actualPairs exampleB = 0 := by
-  refine ⟨?_,?_,?_,?_,?_,?_⟩ <;> decide
+  have hA : (exampleA.filter fun p => Nat.Prime (2312-p)) = {3} := by
+    ext p
+    rw [mem_filter, mem_singleton]
+    constructor
+    · rintro ⟨hp,hq⟩
+      simp only [exampleA,mem_insert,mem_singleton] at hp
+      rcases hp with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> norm_num at hq ⊢
+    · rintro rfl
+      exact ⟨by decide, by norm_num⟩
+  have hB : (exampleB.filter fun p => Nat.Prime (2312-p)) = ∅ := by
+    ext p
+    simp only [mem_filter, notMem_empty, iff_false]
+    rintro ⟨hp,hq⟩
+    simp only [exampleB,mem_insert,mem_singleton] at hp
+    rcases hp with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> norm_num at hq
+  refine ⟨?_,?_,?_,?_,?_,?_⟩
+  · decide +kernel
+  · decide +kernel
+  · decide +kernel
+  · decide +kernel
+  · unfold actualPairs
+    rw [hA, card_singleton]
+  · unfold actualPairs
+    rw [hB, card_empty]
 
 theorem no_three_stat_test :
     ¬ ∃ Test : (ℕ × ℕ × ℕ × ℕ) → Prop, ∀ P : Finset ℕ,
