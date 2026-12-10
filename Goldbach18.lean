@@ -448,6 +448,98 @@ theorem quadratic_sufficient {P : Finset ℕ} {N : ℕ}
 end GoldbachQuadratic
 end
 
+noncomputable section
+namespace GoldbachQuadratic
+open Finset ArithmeticFunction GoldbachParity
+set_option autoImplicit false
+
+def withFive (n : ℕ) : ℝ := if degree n = 5 then mass n else low n
+def pairs (P : Finset ℕ) (N : ℕ) := P.filter fun p => (N-p).Prime
+
+theorem withFive_le (n : ℕ) : withFive n ≤ low n := by
+  unfold withFive
+  split
+  next h =>
+    by_cases hs : Squarefree n
+    · rw [mass_eq hs]
+      exact (five_score hs h).trans (low_nonneg n)
+    · have he : mass n = 0 := by simp [mass,mob,moebius_eq_zero_of_not_squarefree hs]
+      rw [he]
+      exact low_nonneg n
+  next => exact le_rfl
+
+theorem sharpened_upper {P : Finset ℕ} {N : ℕ} (hP : ∀ p ∈ P, p+2 ≤ N) :
+    total P N mass ≤ total P N primePart + total P N withFive + total P N high := by
+  unfold total
+  rw [← sum_add_distrib,← sum_add_distrib]
+  apply sum_le_sum
+  intro p hp
+  have h := hP p hp
+  by_cases hd : degree (N-p) = 5
+  · rw [withFive,if_pos hd]
+    have hp0 : 0 ≤ primePart (N-p) := by unfold primePart; split <;> positivity
+    linarith only [hp0,high_nonneg (N-p)]
+  · rw [withFive,if_neg hd]
+    exact mass_upper (by omega)
+
+theorem primePart_upper {P : Finset ℕ} {N : ℕ} :
+    total P N primePart ≤ ((pairs P N).card : ℝ) * (Real.log N)^2 / 4 := by
+  have h : total P N primePart = ∑ p ∈ pairs P N, (Real.log (↑(N-p) : ℝ))^2/4 := by
+    unfold total pairs primePart
+    rw [sum_filter]
+  rw [h]
+  calc
+    _ ≤ ∑ _p ∈ pairs P N, (Real.log N)^2/4 := by
+      apply sum_le_sum
+      intro p hp
+      have hq := (mem_filter.mp hp).2
+      have hx : 0 ≤ Real.log (↑(N-p) : ℝ) :=
+        Real.log_nonneg (Nat.one_le_cast.mpr hq.one_lt.le)
+      have hl : Real.log (↑(N-p) : ℝ) ≤ Real.log N :=
+        Real.log_le_log (Nat.cast_pos.mpr hq.pos) (Nat.cast_le.mpr (Nat.sub_le _ _))
+      exact div_le_div_of_nonneg_right (pow_le_pow_left₀ hx hl 2) (by norm_num)
+    _ = _ := by rw [sum_const,nsmul_eq_mul]; ring
+
+theorem count_lower {P : Finset ℕ} {N : ℕ} (hP : ∀ p ∈ P, p+2 ≤ N) :
+    4*(total P N mass - total P N withFive - total P N high) ≤
+      ((pairs P N).card : ℝ) * (Real.log N)^2 := by
+  linarith only [sharpened_upper hP,primePart_upper (P:=P) (N:=N)]
+
+theorem numerical_criterion {P : Finset ℕ} {N : ℕ} {X : ℝ}
+    (hP : ∀ p ∈ P, p.Prime ∧ p+2 ≤ N) (hx : 0 < X)
+    (hm : 9999 * X ≤ 10000 * total P N mass)
+    (ht : 10000 * total P N high ≤ 646 * X)
+    (hl : 1000 * total P N withFive ≤ 935 * X) :
+    GoldbachCircle.Represented N ∧
+      X/1000 ≤ ((pairs P N).card : ℝ) * (Real.log N)^2 := by
+  have h := fun p hp => (hP p hp).2
+  have hc := count_lower (P:=P) (N:=N) h
+  have hb : X/1000 ≤ ((pairs P N).card : ℝ) * (Real.log N)^2 := by
+    linarith only [hc,hx,hm,ht,hl]
+  refine ⟨?_,hb⟩
+  have hne : (pairs P N).Nonempty := by
+    by_contra hf
+    rw [not_nonempty_iff_eq_empty.mp hf,card_empty,Nat.cast_zero,zero_mul] at hb
+    linarith only [hx,hb]
+  obtain ⟨p,hp⟩ := hne
+  obtain ⟨ha,hb'⟩ := mem_filter.mp hp
+  have hs := h p ha
+  exact ⟨p,N-p,(hP p ha).1,hb',Nat.add_sub_of_le (by omega)⟩
+
+theorem numerical_low {P : Finset ℕ} {N : ℕ} {X : ℝ}
+    (hP : ∀ p ∈ P, p.Prime ∧ p+2 ≤ N) (hx : 0 < X)
+    (hm : 9999 * X ≤ 10000 * total P N mass)
+    (ht : 10000 * total P N high ≤ 646 * X)
+    (hl : 1000 * total P N low ≤ 935 * X) :
+    GoldbachCircle.Represented N ∧
+      X/1000 ≤ ((pairs P N).card : ℝ) * (Real.log N)^2 := by
+  have hh : total P N withFive ≤ total P N low :=
+    sum_le_sum fun p _ => withFive_le (N-p)
+  exact numerical_criterion hP hx hm ht (by linarith only [hl,hh])
+
+end GoldbachQuadratic
+end
+
 #print axioms GoldbachQuadratic.weight_one
 #print axioms GoldbachQuadratic.degree_prime
 #print axioms GoldbachQuadratic.peel
@@ -482,3 +574,9 @@ end
 #print axioms GoldbachQuadratic.mass_upper
 #print axioms GoldbachQuadratic.total_upper
 #print axioms GoldbachQuadratic.quadratic_sufficient
+#print axioms GoldbachQuadratic.withFive_le
+#print axioms GoldbachQuadratic.sharpened_upper
+#print axioms GoldbachQuadratic.primePart_upper
+#print axioms GoldbachQuadratic.count_lower
+#print axioms GoldbachQuadratic.numerical_criterion
+#print axioms GoldbachQuadratic.numerical_low
