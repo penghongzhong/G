@@ -320,8 +320,9 @@ theorem wave_continuous (P : Finset ℕ) : Continuous (wave P) := by
 
 theorem wave_integrable (P : Finset ℕ) :
     Integrable (fun x => ‖wave P x‖^2) unitInterval := by
-  have h := ((wave_continuous P).norm.pow 2).intervalIntegrable 0 1
-  exact (intervalIntegrable_iff_integrableOn_Ioc_of_le (by norm_num : (0 : ℝ) ≤ 1)).mp h
+  unfold unitInterval
+  exact (intervalIntegrable_iff_integrableOn_Ioc_of_le (by norm_num : (0 : ℝ) ≤ 1)).mp
+    (((wave_continuous P).norm.pow 2).intervalIntegrable 0 1)
 
 theorem wave_expand (P : Finset ℕ) (x : ℝ) :
     ((‖wave P x‖^2 : ℝ) : ℂ) =
@@ -384,7 +385,7 @@ theorem negative_arc_bound (P Q E : Finset ℕ) {S : Set ℝ} (hS : MeasurableSe
     have h' : (∫ x in S, (F x).re ∂unitInterval) = (∫ x in S, F x ∂unitInterval).re :=
       integral_re h
     rw [h']
-    unfold F
+    unfold F unitInterval
     rw [integral_finset_sum E (f:=fun n => integrand n P Q)
       (fun n _ => (integrand_integrable n P Q).restrict),Complex.re_sum]
     rfl
@@ -433,6 +434,95 @@ theorem one_target {P Q : Finset ℕ} {n : ℕ} {S : Set ℝ} (hS : MeasurableSe
 #print axioms negative_arc_bound
 #print axioms exceptional_bound
 #print axioms one_target
+end GoldbachCircle
+end
+
+/- Distinguish two constraints in attempted replacements of the
+   prime indicator: support with no overweight, and odd multiplicity. -/
+noncomputable section
+namespace GoldbachCircle
+open Finset
+set_option autoImplicit false
+
+theorem reflected_loss (N : ℕ) (P Q : Finset ℕ) (w : ℕ → ℝ)
+    (hw : ∀ x, w x ≤ 1) :
+    (count N P Q : ℝ) -
+      (∑ e ∈ (P ×ˢ Q).filter (fun e => e.1+e.2=N), w e.1 * w e.2) ≤
+        (∑ p ∈ P, (1-w p)) + ∑ q ∈ Q, (1-w q) := by
+  let E := (P ×ˢ Q).filter fun e => e.1+e.2=N
+  have hi : Set.InjOn Prod.fst (↑E : Set (ℕ × ℕ)) := by
+    intro a ha b hb he
+    have h1 := (mem_filter.mp ha).2
+    have h2 := (mem_filter.mp hb).2
+    exact Prod.ext he (by omega)
+  have hj : Set.InjOn Prod.snd (↑E : Set (ℕ × ℕ)) := by
+    intro a ha b hb he
+    have h1 := (mem_filter.mp ha).2
+    have h2 := (mem_filter.mp hb).2
+    exact Prod.ext (by omega) he
+  have hp : E.image Prod.fst ⊆ P := by
+    intro x hx
+    obtain ⟨e,he,rfl⟩ := mem_image.mp hx
+    exact (mem_product.mp (mem_filter.mp he).1).1
+  have hq : E.image Prod.snd ⊆ Q := by
+    intro x hx
+    obtain ⟨e,he,rfl⟩ := mem_image.mp hx
+    exact (mem_product.mp (mem_filter.mp he).1).2
+  have hcard : (count N P Q : ℝ) = ∑ _e ∈ E, (1:ℝ) := by simp [count,E]
+  rw [hcard,← sum_sub_distrib]
+  calc
+    _ ≤ ∑ e ∈ E, ((1-w e.1)+(1-w e.2)) := by
+      apply sum_le_sum
+      intro e _
+      linarith only [mul_nonneg (sub_nonneg.mpr (hw e.1)) (sub_nonneg.mpr (hw e.2))]
+    _ = (∑ p ∈ E.image Prod.fst, (1-w p)) + ∑ q ∈ E.image Prod.snd, (1-w q) := by
+      rw [sum_add_distrib,sum_image hi,sum_image hj]
+    _ ≤ _ := add_le_add (sum_le_sum_of_subset_of_nonneg hp
+      (fun p _ _ => sub_nonneg.mpr (hw p))) (sum_le_sum_of_subset_of_nonneg hq
+      (fun q _ _ => sub_nonneg.mpr (hw q)))
+
+section
+variable {G : Type*} [Group G] [Fintype G] (χ : G → ℝ)
+
+theorem residue_fold (hχ : ∀ a b : G, χ (a*b) = χ a * χ b)
+    (hz : ∑ a : G, χ a = 0) (z : G) (A B : ℝ) :
+    (∑ x : G, (1 + A * χ x)*(1 + B * χ (x⁻¹*z))) =
+      (Fintype.card G : ℝ) * (1 + A*B*χ z) := by
+  have he : ∑ x : G, χ (x⁻¹*z) = 0 := by
+    rw [← hz]
+    exact Fintype.sum_equiv ((Equiv.inv G).trans (Equiv.mulRight z)) _ _ (fun _ => rfl)
+  have hloc (x : G) : (1 + A * χ x)*(1 + B * χ (x⁻¹*z)) =
+      (1+A*B*χ z) + A*χ x + B*χ (x⁻¹*z) := by
+    have ht : χ x * χ (x⁻¹*z) = χ z := by rw [← hχ,mul_inv_cancel_left]
+    rw [← ht]
+    ring
+  simp_rw [hloc]
+  rw [sum_add_distrib,sum_add_distrib,← mul_sum,← mul_sum,hz,he]
+  simp [nsmul_eq_mul]
+
+theorem three_residue_fold (hχ : ∀ a b : G, χ (a*b) = χ a * χ b)
+    (hz : ∑ a : G, χ a = 0) (z : G) (A B C : ℝ) :
+    (∑ x : G, ∑ y : G, (1-A*χ x)*(1-B*χ y)*(1-C*χ ((x*y)⁻¹*z))) =
+      (Fintype.card G : ℝ)^2 * (1-A*B*C*χ z) := by
+  have hloc (x : G) :
+      (∑ y : G, (1-A*χ x)*(1-B*χ y)*(1-C*χ ((x*y)⁻¹*z))) =
+        (Fintype.card G : ℝ) * ((1+(-A)*χ x)*(1+(B*C)*χ (x⁻¹*z))) := by
+    calc
+      _ = (1-A*χ x) * ∑ y : G, (1+(-B)*χ y)*(1+(-C)*χ (y⁻¹*(x⁻¹*z))) := by
+        rw [mul_sum]
+        apply sum_congr rfl
+        intro y _
+        rw [mul_inv_rev,mul_assoc (y⁻¹)]
+        ring
+      _ = _ := by rw [residue_fold χ hχ hz]; ring
+  simp_rw [hloc]
+  rw [← mul_sum,residue_fold χ hχ hz]
+  ring
+end
+
+#print axioms reflected_loss
+#print axioms residue_fold
+#print axioms three_residue_fold
 end GoldbachCircle
 end
 
