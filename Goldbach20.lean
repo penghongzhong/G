@@ -608,3 +608,24 @@ theorem clean_no_rep {N : ℕ} {X : ℝ}
 #print axioms GoldbachClean31.clean_no_rep
 end GoldbachClean31
 end
+
+
+noncomputable section
+namespace GoldbachClean31
+set_option autoImplicit false
+
+theorem clean_iff_squarefree_product (m n : ℕ) :
+    clean m n ↔ Squarefree (m*n) := by
+  rw [Nat.squarefree_mul_iff]
+  unfold clean
+  tauto
+
+theorem bad_iff_prime_square (m n : ℕ) :
+    ¬ clean m n ↔ ∃ p : ℕ, p.Prime ∧ p*p ∣ m*n := by
+  rw [clean_iff_squarefree_product, Nat.squarefree_iff_prime_squarefree]
+  push_neg
+
+#print axioms GoldbachClean31.clean_iff_squarefree_product
+#print axioms GoldbachClean31.bad_iff_prime_square
+end GoldbachClean31
+end
