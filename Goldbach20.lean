@@ -1632,3 +1632,64 @@ theorem long_factors {r s d e : ℕ} (hr : 0 < r) (hrs : r ≤ s)
 #print axioms GoldbachLong41.long_factors
 end GoldbachLong41
 end
+
+/- R42: squarefree logarithmic weight bound and six-moment tail majorant.
+   The estimates for the prime-reflection moment are paper inputs. -/
+noncomputable section
+namespace GoldbachTail42
+open Finset ArithmeticFunction GoldbachParity GoldbachQuadratic
+set_option autoImplicit false
+
+theorem cut_abs_induct (k : ℕ) :
+    ∀ n : ℕ, Squarefree n → degree n = k → ∀ x : ℝ,
+      |cut n x| ≤ (2:ℝ)^k * max x 0 := by
+  induction k with
+  | zero =>
+      intro n hs hk x
+      have hn : n = 1 := by
+        by_contra h
+        obtain ⟨p,hp,hd⟩ := Nat.exists_prime_and_dvd h
+        obtain ⟨m,rfl⟩ := hd
+        have hm : Squarefree m := hs.squarefree_of_dvd (dvd_mul_left _ _)
+        unfold degree at hk
+        rw [cardFactors_mul hp.ne_zero hm.ne_zero,cardFactors_apply_prime hp] at hk
+        omega
+      subst n
+      have h : cut 1 x = max x 0 := weight_one (fun z : ℝ => max z 0) x
+      rw [h,abs_of_nonneg (le_max_right _ _),pow_zero,one_mul]
+  | succ k ih =>
+      intro n hs hk x
+      obtain ⟨p,m,hp,hm,hdeg,rfl⟩ := peel hs (show degree n = k+1 from hk)
+      rw [GoldbachSmall38.cut_peel hp hs]
+      have h1 := ih m hm hdeg x
+      have h2 := ih m hm hdeg (x-Real.log p)
+      have hl : 0 ≤ Real.log p := Real.log_nonneg (Nat.one_le_cast.mpr hp.one_lt.le)
+      have hx : max (x-Real.log p) 0 ≤ max x 0 := max_le_max (by linarith) le_rfl
+      calc
+        _ ≤ |cut m x| + |cut m (x-Real.log p)| := abs_sub _ _
+        _ ≤ (2:ℝ)^k * max x 0 + (2:ℝ)^k * max (x-Real.log p) 0 := add_le_add h1 h2
+        _ ≤ (2:ℝ)^k * max x 0 + (2:ℝ)^k * max x 0 :=
+          add_le_add_left (mul_le_mul_of_nonneg_left hx (by positivity)) _
+        _ = (2:ℝ)^(k+1) * max x 0 := by rw [pow_succ]; ring
+
+theorem high_center_bound {n K : ℕ} (hs : Squarefree n) (hk : K ≤ degree n) :
+    (3:ℝ)^K * |cut n (mid n)| ≤ (6:ℝ)^degree n * mid n := by
+  have hn1 : 1 ≤ n := Nat.one_le_iff_ne_zero.mpr hs.ne_zero
+  have hnpos : 0 ≤ mid n := by
+    unfold mid
+    exact div_nonneg (Real.log_nonneg (by exact_mod_cast hn1)) (by norm_num)
+  have hc := cut_abs_induct (degree n) n hs rfl (mid n)
+  rw [max_eq_left hnpos] at hc
+  have hK3 : (3:ℝ)^K ≤ (3:ℝ)^degree n := by
+    exact_mod_cast (Nat.pow_le_pow_right (by decide : 0 < (3:ℕ)) hk)
+  calc
+    _ ≤ (3:ℝ)^K * ((2:ℝ)^degree n * mid n) := mul_le_mul_of_nonneg_left hc (by positivity)
+    _ = ((3:ℝ)^K * (2:ℝ)^degree n) * mid n := by ring
+    _ ≤ ((3:ℝ)^degree n * (2:ℝ)^degree n) * mid n :=
+      mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right hK3 (by positivity)) hnpos
+    _ = _ := by rw [← mul_pow]; norm_num
+
+#print axioms GoldbachTail42.cut_abs_induct
+#print axioms GoldbachTail42.high_center_bound
+end GoldbachTail42
+end
