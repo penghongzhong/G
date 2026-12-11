@@ -1108,7 +1108,11 @@ theorem group_large_part {N D a b : ℕ} (ha : smooth N a)
     apply sum_congr rfl
     intro d _
     by_cases hd : rough (N^50) 291 d
-    · rw [rough_divisor_split ha hd]
+    · by_cases h : d ∣ b
+      · have h' : d ∣ a*b := (rough_divisor_split ha hd).2 h
+        simp [h,h']
+      · have h' : ¬ d ∣ a*b := fun h'' => h ((rough_divisor_split ha hd).1 h'')
+        simp [h,h']
     · simp [exactRough,hd]
   have h2 := frozen_factor N D hb0
   have h3 : exactRough N b = 1 := by simp [exactRough,hb]
