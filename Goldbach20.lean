@@ -678,11 +678,10 @@ theorem half_even_zero {n : ℕ} (hs : Squarefree n) (hn : n ≠ 1)
       calc d*d = d*(n/d) := congrArg (fun x => d*x) h
            _ = n := heq
     have hdpos : 0 < d := Nat.pos_of_dvd_of_pos hdv (Nat.pos_of_ne_zero hn0)
-    have hepos : 0 < n/d := by
-      by_contra h
-      have hh : n/d=0 := by omega
+    have hepos : 0 < n/d := Nat.pos_of_ne_zero (by
+      intro hh
       rw [hh,mul_zero] at heq
-      exact hn0 heq.symm
+      exact hn0 heq.symm)
     rcases lt_or_gt_of_ne hne with hlt|hlt
     · have h1 : d*d < n := by
         simpa only [heq] using Nat.mul_lt_mul_of_pos_left hlt hdpos
@@ -712,6 +711,7 @@ theorem half_even_zero {n : ℕ} (hs : Squarefree n) (hn : n ≠ 1)
       _ = 0 := hsum
   linarith only [h]
 
+set_option exponentiation.threshold 1024 in
 theorem triple_above_root {N p q r : ℕ} (hN : 0 < N)
     (hp : N^50 < p^291) (hq : N^50 < q^291)
     (hr : N^50 < r^291) : N < (p*q*r)^2 := by
@@ -725,9 +725,9 @@ theorem triple_above_root {N p q r : ℕ} (hN : 0 < N)
   have hu := Nat.pow_le_pow_left hl 291
   have hh : N^300 < ((p*q*r)^2)^291 := by
     calc
-      N^300 = (N^150)^2 := by rw [← pow_mul]; norm_num
+      N^300 = (N^150)^2 := by rw [← pow_mul]
       _ < ((p*q*r)^291)^2 := by gcongr
-      _ = _ := by rw [← pow_mul, ← pow_mul]; norm_num
+      _ = _ := by rw [← pow_mul, ← pow_mul]
   have hb : N^291 ≤ N^300 := Nat.pow_le_pow_right hN (by decide)
   exact (not_lt_of_ge (hu.trans hb)) hh
 
