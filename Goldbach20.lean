@@ -1231,7 +1231,7 @@ theorem modulus_unique {N d d' k k' : ℕ}
 
 theorem weighted_error {ι : Type*} (S : Finset ι) (w a b e : ι → ℝ)
     (h : ∀ i ∈ S, |a i-b i| ≤ e i) :
-    |(∑ i ∈ S,w i*a i)-(∑ i ∈ S,w i*b i)| ≤ ∑ i ∈ S,|w i|*e i := by
+    |(∑ i ∈ S,w i*a i)-(∑ i ∈ S,w i*b i)| ≤ ∑ i ∈ S,|w i| * e i := by
   rw [← sum_sub_distrib]
   simp_rw [← mul_sub]
   apply (abs_sum_le_sum_abs _ _).trans
@@ -1272,7 +1272,7 @@ theorem low_shell_bound {N D y t z : ℕ} (f : ℕ → ℝ)
       congr 1
       ring
     _ ≤ |sifted N D t f-Mt|+|sifted N D y f-My| := abs_sub _ _
-    _ ≤ eps+eta := add_le_add ht hy
+    _ ≤ eps+eta := by linarith only [ht,hy]
 
 #print axioms GoldbachAdaptive36.modulus_unique
 #print axioms GoldbachAdaptive36.weighted_error
