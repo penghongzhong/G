@@ -1878,3 +1878,79 @@ theorem sparse_bound {ι : Type*} (S : Finset ι) (u v : ι → ℂ)
 #print axioms GoldbachEuler46.sparse_bound
 end GoldbachEuler46
 end
+
+
+/- R47: exact dilation moments.  These finite statements do not prove
+   the GRH analytic budget or the propagation of a fixed-target defect. -/
+noncomputable section
+namespace GoldbachDilation47
+open Finset
+set_option autoImplicit false
+
+def dilation {G : Type*} [Group G] [Fintype G] (u v : G → ℝ) (a : G) : ℝ :=
+  ∑ x : G, u x * v (a*x)
+
+theorem dilation_total {G : Type*} [Group G] [Fintype G] (u v : G → ℝ) :
+    (∑ a : G, dilation u v a) = (∑ x : G, u x)*(∑ x : G, v x) := by
+  classical
+  unfold dilation
+  rw [sum_comm, sum_mul]
+  apply sum_congr rfl
+  intro x _
+  rw [← mul_sum]
+  congr 1
+  exact Fintype.sum_bijective (fun a : G => a*x) (Group.mulRight_bijective x)
+    (fun a => v (a*x)) v (fun _ => rfl)
+
+theorem dilation_square {G : Type*} [Group G] [Fintype G] (u v : G → ℝ) :
+    (∑ a : G, (dilation u v a)^2) =
+      ∑ x : G, ∑ y : G, (u x*u y)*(∑ b : G, v b*v (b*x⁻¹*y)) := by
+  classical
+  calc
+    _ = ∑ a : G, ∑ x : G, ∑ y : G,
+        (u x*u y)*(v (a*x)*v (a*y)) := by
+      apply sum_congr rfl
+      intro a _
+      unfold dilation
+      rw [pow_two,sum_mul]
+      apply sum_congr rfl
+      intro x _
+      rw [mul_sum]
+      apply sum_congr rfl
+      intro y _
+      ring
+    _ = ∑ x : G, ∑ a : G, ∑ y : G,
+        (u x*u y)*(v (a*x)*v (a*y)) := sum_comm
+    _ = ∑ x : G, ∑ y : G, ∑ a : G,
+        (u x*u y)*(v (a*x)*v (a*y)) := by
+      apply sum_congr rfl
+      intro x _
+      exact sum_comm
+    _ = _ := by
+      apply sum_congr rfl
+      intro x _
+      apply sum_congr rfl
+      intro y _
+      rw [← mul_sum]
+      congr 1
+      exact Fintype.sum_bijective (fun a : G => a*x) (Group.mulRight_bijective x)
+        (fun a => v (a*x)*v (a*y)) (fun b => v b*v (b*x⁻¹*y)) (fun a => by simp [mul_assoc])
+
+theorem positive_exception_budget {ι : Type*} (S : Finset ι) (f : ι → ℝ) (t : ℝ)
+    (ht : 0 ≤ t) :
+    ((S.filter (fun i => t ≤ f i)).card : ℝ)*t^2 ≤ ∑ i ∈ S, (f i)^2 := by
+  classical
+  calc
+    _ = ∑ i ∈ S.filter (fun i => t ≤ f i), t^2 := by simp
+    _ ≤ ∑ i ∈ S.filter (fun i => t ≤ f i), (f i)^2 := by
+      apply sum_le_sum
+      intro i hi
+      have hf := (mem_filter.mp hi).2
+      nlinarith [mul_nonneg (sub_nonneg.mpr hf) (add_nonneg ht (ht.trans hf))]
+    _ ≤ _ := sum_le_sum_of_subset_of_nonneg (filter_subset _ _) (fun i _ _ => sq_nonneg (f i))
+
+#print axioms GoldbachDilation47.dilation_total
+#print axioms GoldbachDilation47.dilation_square
+#print axioms GoldbachDilation47.positive_exception_budget
+end GoldbachDilation47
+end
