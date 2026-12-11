@@ -1281,3 +1281,70 @@ theorem low_shell_bound {N D y t z : ℕ} (f : ℕ → ℝ)
 #print axioms GoldbachAdaptive36.low_shell_bound
 end GoldbachAdaptive36
 end
+
+/- R38: small-prime deletion on the original R17 signed logarithmic kernel.
+   The uniform analytic estimate on the deleted terms is a paper theorem,
+   not a Lean assumption disguised as a proved estimate. -/
+noncomputable section
+namespace GoldbachSmall38
+open Finset ArithmeticFunction GoldbachParity GoldbachQuadratic
+set_option autoImplicit false
+
+theorem cut_peel {r m : ℕ} (hr : r.Prime) (hs : Squarefree (r*m))
+    (s : ℝ) : cut (r*m) s = cut m s - cut m (s-Real.log r) := by
+  exact weight_peel (fun t : ℝ => max t 0) hr hs s
+
+theorem cut_nonpos (n : ℕ) {s : ℝ} (hs : s ≤ 0) : cut n s = 0 := by
+  unfold cut
+  apply sum_eq_zero
+  intro d hd
+  obtain ⟨hdiv,hn⟩ := Nat.mem_divisors.mp hd
+  have hdpos := Nat.pos_of_dvd_of_pos hdiv (Nat.pos_of_ne_zero hn)
+  have hl : 0 ≤ Real.log d := Real.log_nonneg (Nat.one_le_cast.mpr hdpos)
+  rw [max_eq_right (by linarith only [hs,hl] : s - Real.log d ≤ 0),mul_zero]
+
+theorem cut_full {n : ℕ} (hn : 1 < n) {s : ℝ} (hs : Real.log n ≤ s) :
+    cut n s = vonMangoldt n := by
+  have hsum : (∑ d ∈ n.divisors, mob d) = 0 := by
+    unfold mob
+    rw [← Int.cast_sum, ← coe_mul_zeta_apply, moebius_mul_coe_zeta,
+      one_apply_ne (ne_of_gt hn), Int.cast_zero]
+  have hlog : (∑ d ∈ n.divisors, mob d * Real.log d) = -vonMangoldt n :=
+    sum_moebius_mul_log_eq
+  calc
+    cut n s = ∑ d ∈ n.divisors, mob d * (s-Real.log d) := by
+      unfold cut
+      apply sum_congr rfl
+      intro d hd
+      have hdiv := Nat.dvd_of_mem_divisors hd
+      have hdpos := Nat.pos_of_dvd_of_pos hdiv (by omega : 0 < n)
+      have hle := Nat.le_of_dvd (by omega : 0 < n) hdiv
+      have hdl : Real.log d ≤ Real.log n := Real.log_le_log (by exact_mod_cast hdpos) (by exact_mod_cast hle)
+      rw [max_eq_left (sub_nonneg.mpr (hdl.trans hs))]
+    _ = _ := by
+      simp_rw [mul_sub]
+      rw [sum_sub_distrib, ← sum_mul, hsum, zero_mul, hlog, zero_sub, neg_neg]
+
+theorem separated_factor {r m : ℕ} (hr : r.Prime) (hs : Squarefree (r*m))
+    (hm : 1 < m) {s : ℝ} (h1 : Real.log m ≤ s) (h2 : s ≤ Real.log r) :
+    cut (r*m) s = vonMangoldt m := by
+  rw [cut_peel hr hs, cut_full hm h1, cut_nonpos m (sub_nonpos.mpr h2), sub_zero]
+
+def roughTwist (N : ℕ) (P : Finset ℕ) (s : ℝ) (Y : ℕ) : ℝ :=
+  ∑ p ∈ P, GoldbachLeast34.presieve Y (N-p) * (mob (N-p) * cut (N-p) s)
+
+theorem rough_twist_sufficient {N : ℕ} {P : Finset ℕ} (hp : ∀ p ∈ P, p.Prime)
+    {s A B E : ℝ} {Y : ℕ}
+    (hbulk : A ≤ bulk N P s) (herror : -B ≤ drift N P s)
+    (hsmall : |twist N P s-roughTwist N P s Y| ≤ E)
+    (ht : roughTwist N P s Y < A-B-E) : GoldbachCircle.Represented N := by
+  have he := (abs_le.mp hsmall).2
+  exact twist_sufficient hp hbulk herror (by linarith only [he,ht])
+
+#print axioms GoldbachSmall38.cut_peel
+#print axioms GoldbachSmall38.cut_nonpos
+#print axioms GoldbachSmall38.cut_full
+#print axioms GoldbachSmall38.separated_factor
+#print axioms GoldbachSmall38.rough_twist_sufficient
+end GoldbachSmall38
+end
