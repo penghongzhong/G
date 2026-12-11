@@ -1025,10 +1025,10 @@ theorem shell_sum {b c n : ℕ} (hbc : b ≤ c) :
       simp [hb,hc]
 
 theorem shell_kernel {b c : ℕ} (hbc : b ≤ c) (D n : ℕ) (f : ℕ → ℝ) :
-    kernel D f (fun t => presieve b t - presieve c t) n =
-      ∑ r ∈ Ioc b c, kernel D f (shell r) n := by
+    GoldbachFixedCut33.kernel D f (fun t => presieve b t - presieve c t) n =
+      ∑ r ∈ Ioc b c, GoldbachFixedCut33.kernel D f (shell r) n := by
   classical
-  unfold kernel
+  unfold GoldbachFixedCut33.kernel
   simp_rw [shell_sum hbc, mul_sum]
   rw [sum_comm]
   apply sum_congr rfl
@@ -1036,8 +1036,8 @@ theorem shell_kernel {b c : ℕ} (hbc : b ≤ c) (D n : ℕ) (f : ℕ → ℝ) :
   by_cases hd : d ∣ n <;> simp [hd]
 
 theorem shell_correlation {b c : ℕ} (hbc : b ≤ c) (N D : ℕ) (f : ℕ → ℝ) :
-    corr N prime (kernel D f (fun t => presieve b t - presieve c t)) =
-      ∑ r ∈ Ioc b c, corr N prime (kernel D f (shell r)) := by
+    corr N prime (GoldbachFixedCut33.kernel D f (fun t => presieve b t - presieve c t)) =
+      ∑ r ∈ Ioc b c, corr N prime (GoldbachFixedCut33.kernel D f (shell r)) := by
   unfold corr
   simp_rw [shell_kernel hbc,mul_sum]
   rw [sum_comm]
