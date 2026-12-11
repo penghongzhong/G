@@ -416,3 +416,84 @@ end
 #print axioms GoldbachBalance.bil_expansion
 #print axioms GoldbachBalance.bil_offset
 #print axioms GoldbachBalance.positivity_barrier
+
+
+/- R30: asymmetric factor-mask finite certificate.
+   The protected rough bit agrees with the usual rough bit on both
+   target windows for N >= 256. Analytic inputs are explicit hypotheses. -/
+noncomputable section
+namespace GoldbachContrast30
+open Finset GoldbachProducts GoldbachQuadratic GoldbachBalance
+set_option autoImplicit false
+
+open Classical in
+def roughBit (N n : ℕ) : ℝ :=
+  if n.Prime ∨ rough (N^50) 291 n then 1 else 0
+
+open Classical in
+def mask (N j n : ℕ) : ℝ :=
+  if rough (N^50) 291 n ∧ 2 ≤ degree n ∧ degree n ≤ j then 1 else 0
+
+theorem mask_bounds (N j n : ℕ) :
+    0 ≤ mask N j n ∧ mask N j n ≤ roughBit N n - prime n := by
+  classical
+  by_cases hp : n.Prime
+  · have hd := degree_prime hp
+    norm_num [mask, roughBit, prime, hp, hd]
+  · by_cases hr : rough (N^50) 291 n
+    · by_cases hm : 2 ≤ degree n ∧ degree n ≤ j
+      · simp [mask, roughBit, prime, hp, hr, hm]
+      · simp [mask, roughBit, prime, hp, hr, hm]
+    · simp [mask, roughBit, prime, hp, hr]
+
+theorem pointwise (N m n : ℕ) :
+    mask N 3 m * mask N 4 n ≤
+      roughBit N m * roughBit N n - prime m * roughBit N n -
+      roughBit N m * prime n + prime m * prime n := by
+  obtain ⟨hm0, hm⟩ := mask_bounds N 3 m
+  obtain ⟨hn0, hn⟩ := mask_bounds N 4 n
+  calc
+    mask N 3 m * mask N 4 n ≤
+        (roughBit N m - prime m) * (roughBit N n - prime n) :=
+      mul_le_mul hm hn hn0 (hm0.trans hm)
+    _ = _ := by ring
+
+def contrast (N : ℕ) : ℝ :=
+  corr N (roughBit N) (roughBit N) - corr N (mask N 3) (mask N 4)
+
+theorem contrast_lower (N : ℕ) :
+    corr N prime (roughBit N) + corr N (roughBit N) prime - contrast N ≤ good N := by
+  rw [← prime_corr]
+  unfold contrast corr
+  have h : (∑ p ∈ window N, mask N 3 p * mask N 4 (N-p)) ≤
+      ∑ p ∈ window N, (roughBit N p * roughBit N (N-p) -
+        prime p * roughBit N (N-p) - roughBit N p * prime (N-p) +
+        prime p * prime (N-p)) :=
+    sum_le_sum (fun p _ => pointwise N p (N-p))
+  simp only [sum_add_distrib, sum_sub_distrib] at h
+  linarith only [h]
+
+theorem conditional_certificate {N : ℕ} {X : ℝ} (hx : 0 < X)
+    (h1 : 2886*X ≤ 1000*corr N prime (roughBit N))
+    (h2 : 2886*X ≤ 1000*corr N (roughBit N) prime)
+    (hD : 10*contrast N ≤ 57*X) :
+    GoldbachCircle.Represented N ∧ 72*X ≤ 1000*good N := by
+  have h := contrast_lower N
+  have hz : 72*X ≤ 1000*good N := by linarith only [h,h1,h2,hD]
+  exact ⟨represented (by linarith only [hx,hz]),hz⟩
+
+theorem no_rep_contrast {N : ℕ} {X : ℝ}
+    (h1 : 2886*X ≤ 1000*corr N prime (roughBit N))
+    (h2 : 2886*X ≤ 1000*corr N (roughBit N) prime)
+    (hn : ¬ GoldbachCircle.Represented N) :
+    5772*X ≤ 1000*contrast N := by
+  have hz : good N ≤ 0 := le_of_not_gt (fun h => hn (represented h))
+  linarith only [contrast_lower N,h1,h2,hz]
+
+#print axioms GoldbachContrast30.mask_bounds
+#print axioms GoldbachContrast30.pointwise
+#print axioms GoldbachContrast30.contrast_lower
+#print axioms GoldbachContrast30.conditional_certificate
+#print axioms GoldbachContrast30.no_rep_contrast
+end GoldbachContrast30
+end
