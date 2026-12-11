@@ -929,3 +929,125 @@ theorem switched_certificate {N D : ℕ} {W T Q f g h : ℕ → ℝ} {X ε : ℝ
 #print axioms GoldbachFixedCut33.switched_certificate
 end GoldbachFixedCut33
 end
+
+
+/- R34: least-prime-factor partition for the switched cofactor.
+   All results here are finite; analytic Bonferroni/BV bounds are paper input. -/
+noncomputable section
+namespace GoldbachLeast34
+open Finset GoldbachProducts GoldbachBalance GoldbachFixedCut33
+set_option autoImplicit false
+
+def avoids (b n : ℕ) : Prop :=
+  ∀ p : ℕ, p.Prime → p ∣ n → b < p
+
+open Classical in
+def presieve (b n : ℕ) : ℝ := if avoids b n then 1 else 0
+
+def shell (r n : ℕ) : ℝ :=
+  if n ≠ 1 ∧ n.minFac = r then 1 else 0
+
+theorem avoids_iff (b n : ℕ) :
+    avoids b n ↔ n = 1 ∨ b < n.minFac := by
+  constructor
+  · intro h
+    by_cases hn : n = 1
+    · exact Or.inl hn
+    · exact Or.inr (h _ (Nat.minFac_prime hn) (Nat.minFac_dvd n))
+  · rintro (rfl|h) p hp hd
+    · exact (hp.ne_one (Nat.dvd_one.mp hd)).elim
+    · exact h.trans_le (Nat.minFac_le_of_dvd hp.two_le hd)
+
+theorem least_factor {n r : ℕ} (hn : n ≠ 1) :
+    n.minFac = r ↔ r.Prime ∧ r ∣ n ∧
+      ∀ p : ℕ, p.Prime → p ∣ n → r ≤ p := by
+  constructor
+  · intro h
+    subst r
+    exact ⟨Nat.minFac_prime hn,Nat.minFac_dvd n,
+      fun p hp hd => Nat.minFac_le_of_dvd hp.two_le hd⟩
+  · rintro ⟨hr,hd,h⟩
+    exact le_antisymm (Nat.minFac_le_of_dvd hr.two_le hd)
+      (h _ (Nat.minFac_prime hn) (Nat.minFac_dvd n))
+
+theorem least_cofactor {n r : ℕ} (hn : n ≠ 1) :
+    n.minFac = r ↔ r.Prime ∧ r ∣ n ∧
+      ∀ p : ℕ, p.Prime → p ∣ n/r → r ≤ p := by
+  rw [least_factor hn]
+  constructor
+  · rintro ⟨hr,hd,h⟩
+    refine ⟨hr,hd,?_⟩
+    intro p hp he
+    apply h p hp
+    rw [← Nat.mul_div_cancel' hd]
+    exact dvd_mul_of_dvd_right he r
+  · rintro ⟨hr,hd,h⟩
+    refine ⟨hr,hd,?_⟩
+    intro p hp he
+    rw [← Nat.mul_div_cancel' hd] at he
+    rcases hp.dvd_mul.mp he with hh|hh
+    · rcases (Nat.dvd_prime hr).mp hh with h1|h2
+      · exact (hp.ne_one h1).elim
+      · omega
+    · exact h p hp hh
+
+theorem shell_nonneg (r n : ℕ) : 0 ≤ shell r n := by
+  unfold shell
+  split <;> norm_num
+
+theorem shell_sum {b c n : ℕ} (hbc : b ≤ c) :
+    presieve b n - presieve c n = ∑ r ∈ Ioc b c, shell r n := by
+  classical
+  by_cases hn : n = 1
+  · subst n
+    simp [presieve,avoids_iff,shell]
+  · have hs : (∑ r ∈ Ioc b c, shell r n) =
+        if n.minFac ∈ Ioc b c then 1 else 0 := by
+      by_cases hm : n.minFac ∈ Ioc b c
+      · rw [if_pos hm]
+        rw [sum_eq_single_of_mem _ hm]
+        · simp [shell,hn]
+        · intro r _ hr
+          simp [shell,hn,Ne.symm hr]
+      · rw [if_neg hm]
+        apply sum_eq_zero
+        intro r hr
+        have hne : n.minFac ≠ r := fun he => hm (he ▸ hr)
+        simp [shell,hn,hne]
+    rw [hs]
+    unfold presieve
+    simp only [avoids_iff,hn,false_or,mem_Ioc]
+    by_cases hb : b < n.minFac
+    · by_cases hc : c < n.minFac
+      · simp [hb,hc,not_le_of_gt hc]
+      · simp [hb,hc,le_of_not_gt hc]
+    · have hc : ¬ c < n.minFac := fun h => hb (lt_of_le_of_lt hbc h)
+      simp [hb,hc]
+
+theorem shell_kernel {b c : ℕ} (hbc : b ≤ c) (D n : ℕ) (f : ℕ → ℝ) :
+    kernel D f (fun t => presieve b t - presieve c t) n =
+      ∑ r ∈ Ioc b c, kernel D f (shell r) n := by
+  classical
+  unfold kernel
+  simp_rw [shell_sum hbc, mul_sum]
+  rw [sum_comm]
+  apply sum_congr rfl
+  intro d _
+  by_cases hd : d ∣ n <;> simp [hd]
+
+theorem shell_correlation {b c : ℕ} (hbc : b ≤ c) (N D : ℕ) (f : ℕ → ℝ) :
+    corr N prime (kernel D f (fun t => presieve b t - presieve c t)) =
+      ∑ r ∈ Ioc b c, corr N prime (kernel D f (shell r)) := by
+  unfold corr
+  simp_rw [shell_kernel hbc,mul_sum]
+  rw [sum_comm]
+
+#print axioms GoldbachLeast34.avoids_iff
+#print axioms GoldbachLeast34.least_factor
+#print axioms GoldbachLeast34.least_cofactor
+#print axioms GoldbachLeast34.shell_nonneg
+#print axioms GoldbachLeast34.shell_sum
+#print axioms GoldbachLeast34.shell_kernel
+#print axioms GoldbachLeast34.shell_correlation
+end GoldbachLeast34
+end
