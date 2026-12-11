@@ -776,3 +776,151 @@ theorem signed_certificate {N : ℕ} {W T Q : ℕ → ℝ} {X : ℝ}
 #print axioms GoldbachMidpoint32.signed_certificate
 end GoldbachMidpoint32
 end
+
+
+/- R33: fixed divisor cutoff and exact cofactor switching.
+   Sieve upper bounds, Bombieri-Vinogradov, and the signed remainder
+   are analytic paper inputs, not claimed as verified here. -/
+noncomputable section
+namespace GoldbachFixedCut33
+open Finset ArithmeticFunction GoldbachParity GoldbachProducts
+open GoldbachBalance GoldbachMidpoint32
+set_option autoImplicit false
+
+def frozenMob (D n : ℕ) : ℝ :=
+  ∑ d ∈ n.divisors, if d ≤ D then mob d else 0
+
+def edge (D n : ℕ) : ℝ :=
+  ∑ d ∈ n.divisors, if D < d ∧ d*d < n then 1 else 0
+
+theorem mob_abs_bound (d : ℕ) : |mob d| ≤ 1 := by
+  unfold mob
+  exact_mod_cast (abs_moebius_le_one (n:=d))
+
+theorem frozen_error {D n : ℕ} (hD : D*D < n) :
+    |shortMob n - frozenMob D n| ≤ edge D n := by
+  unfold shortMob frozenMob edge
+  rw [← sum_sub_distrib]
+  apply (abs_sum_le_sum_abs _ _).trans
+  apply sum_le_sum
+  intro d _
+  by_cases h : d ≤ D
+  · have hh : d*d < n := lt_of_le_of_lt (Nat.mul_le_mul h h) hD
+    simp [h,hh,not_lt_of_ge h]
+  · by_cases hh : d*d < n
+    · simpa [h,hh,lt_of_not_ge h] using mob_abs_bound d
+    · simp [h,hh]
+
+theorem rough_mul (N d e : ℕ) :
+    rough (N^50) 291 (d*e) ↔ rough (N^50) 291 d ∧ rough (N^50) 291 e := by
+  constructor
+  · intro h
+    exact ⟨fun p hp hd => h p hp (dvd_mul_of_dvd_left hd e),
+      fun p hp he => h p hp (dvd_mul_of_dvd_right he d)⟩
+  · rintro ⟨hd,he⟩ p hp h
+    rcases hp.dvd_mul.mp h with hh|hh
+    · exact hd p hp hh
+    · exact he p hp hh
+
+open Classical in
+def exactRough (N n : ℕ) : ℝ :=
+  if rough (N^50) 291 n then 1 else 0
+
+theorem rough_factor (N : ℕ) {n d : ℕ} (hd : d ∣ n) :
+    exactRough N n = exactRough N d * exactRough N (n/d) := by
+  classical
+  have h := rough_mul N d (n/d)
+  rw [Nat.mul_div_cancel' hd] at h
+  unfold exactRough
+  rw [h]
+  by_cases h1 : rough (N^50) 291 d <;>
+    by_cases h2 : rough (N^50) 291 (n/d) <;> simp [h1,h2]
+
+open Classical in
+def kernel (D : ℕ) (f g : ℕ → ℝ) (n : ℕ) : ℝ :=
+  ∑ d ∈ Icc 1 D, if d ∣ n then f d * g (n/d) else 0
+
+theorem frozen_factor (N D : ℕ) {n : ℕ} (hn : n ≠ 0) :
+    exactRough N n * frozenMob D n =
+      kernel D (fun d => mob d * exactRough N d) (exactRough N) n := by
+  classical
+  have he : n.divisors.filter (fun d => d ≤ D) =
+      (Icc 1 D).filter (fun d => d ∣ n) := by
+    ext d
+    simp only [mem_filter, Nat.mem_divisors, mem_Icc, hn, and_true]
+    constructor
+    · rintro ⟨hd,hD⟩
+      exact ⟨⟨Nat.pos_of_dvd_of_pos hd (Nat.pos_of_ne_zero hn),hD⟩,hd⟩
+    · rintro ⟨⟨_,hD⟩,hd⟩
+      exact ⟨hd,hD⟩
+  unfold frozenMob kernel
+  rw [← sum_filter,he,sum_filter,mul_sum]
+  apply sum_congr rfl
+  intro d _
+  by_cases hd : d ∣ n
+  · simp only [if_pos hd]
+    rw [rough_factor N hd]
+    ring
+  · simp [hd]
+
+theorem switch_sum (N D : ℕ) (f g : ℕ → ℝ) :
+    corr N prime (kernel D f g) =
+      ∑ d ∈ Icc 1 D, f d * (∑ m ∈ window N,
+        if d ∣ N-m then prime m * g ((N-m)/d) else 0) := by
+  classical
+  unfold corr kernel
+  simp_rw [mul_sum]
+  rw [sum_comm]
+  apply sum_congr rfl
+  intro d _
+  apply sum_congr rfl
+  intro m _
+  by_cases h : d ∣ N-m <;> simp [h] <;> ring
+
+theorem kernel_sub (D n : ℕ) (f g h : ℕ → ℝ) :
+    kernel D f g n - kernel D f h n =
+      kernel D f (fun t => g t - h t) n := by
+  classical
+  unfold kernel
+  rw [← sum_sub_distrib]
+  apply sum_congr rfl
+  intro d _
+  by_cases hd : d ∣ n <;> simp [hd,mul_sub]
+
+theorem cofactor_split (N D : ℕ) (f g h : ℕ → ℝ) :
+    corr N prime (kernel D f h) =
+      corr N prime (kernel D f g) -
+      corr N prime (kernel D f (fun t => g t-h t)) := by
+  unfold corr
+  rw [← sum_sub_distrib]
+  apply sum_congr rfl
+  intro m _
+  rw [← kernel_sub D (N-m) f g h]
+  ring
+
+theorem switched_certificate {N D : ℕ} {W T Q f g h : ℕ → ℝ} {X ε : ℝ}
+    (hx : 0 < X)
+    (htab : ∀ m ∈ window N,
+      W (N-m) = prime (N-m)-2*T (N-m)+6*Q (N-m))
+    (ht : 0 ≤ corr N prime T)
+    (hq : 60000*corr N prime Q ≤ 97*X)
+    (hf : |corr N prime W - corr N prime (kernel D f h)| ≤ ε)
+    (hg : X + 100*ε ≤ 100*(corr N prime (kernel D f g) -
+      corr N prime (kernel D f (fun t => g t-h t)))) :
+    GoldbachCircle.Represented N ∧ 3*X ≤ 10000*good N := by
+  have hs := cofactor_split N D f g h
+  have he := (abs_le.mp hf).1
+  have hw : X ≤ 100*corr N prime W := by linarith only [hs,he,hg]
+  exact signed_certificate hx htab ht hw hq
+
+#print axioms GoldbachFixedCut33.mob_abs_bound
+#print axioms GoldbachFixedCut33.frozen_error
+#print axioms GoldbachFixedCut33.rough_mul
+#print axioms GoldbachFixedCut33.rough_factor
+#print axioms GoldbachFixedCut33.frozen_factor
+#print axioms GoldbachFixedCut33.switch_sum
+#print axioms GoldbachFixedCut33.kernel_sub
+#print axioms GoldbachFixedCut33.cofactor_split
+#print axioms GoldbachFixedCut33.switched_certificate
+end GoldbachFixedCut33
+end
