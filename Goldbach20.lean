@@ -1566,3 +1566,69 @@ theorem pair_expansion {p q m : ℕ} (hp : p.Prime) (hq : q.Prime)
 #print axioms GoldbachPair40.pair_expansion
 end GoldbachPair40
 end
+
+/- R41: the nonzero paired kernel forces both complementary factors
+   to be long, provided their least prime factors exceed the second tag.
+   Analytic sieve estimates are not asserted as Lean theorems. -/
+noncomputable section
+namespace GoldbachLong41
+open GoldbachParity GoldbachPair40
+set_option autoImplicit false
+
+theorem balanced_logs {a b u v : ℝ} (ha : 0 ≤ a) (hab : a ≤ b)
+    (hbu : b ≤ u) (hbv : b ≤ v)
+    (h : paired a b ((a+b+u+v)/2-u) ≠ 0) :
+    |u-v| < a+b ∧ a+b+u+v < 6*u ∧ a+b+u+v < 6*v := by
+  obtain ⟨h1,h2⟩ := paired_support ha hab h
+  have huv : u-v < a+b := by linarith only [h1]
+  have hvu : v-u < a+b := by linarith only [h2]
+  refine ⟨abs_lt.mpr ⟨by linarith only [hvu],huv⟩, ?_, ?_⟩
+  · linarith only [hab,hbu,hvu]
+  · linarith only [hab,hbv,huv]
+
+theorem long_factors {r s d e : ℕ} (hr : 0 < r) (hrs : r ≤ s)
+    (hsd : s ≤ d) (hse : s ≤ e)
+    (h : paired (Real.log r) (Real.log s)
+      (mid (r*(s*(d*e)))-Real.log d) ≠ 0) :
+    r*(s*(d*e)) < d^6 ∧ r*(s*(d*e)) < e^6 := by
+  have hs : 0 < s := hr.trans_le hrs
+  have hd : 0 < d := hs.trans_le hsd
+  have he : 0 < e := hs.trans_le hse
+  have hr0 : (r:ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.ne_of_gt hr)
+  have hs0 : (s:ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.ne_of_gt hs)
+  have hd0 : (d:ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.ne_of_gt hd)
+  have he0 : (e:ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.ne_of_gt he)
+  have ha : 0 ≤ Real.log r := Real.log_nonneg (by exact_mod_cast hr)
+  have hab : Real.log r ≤ Real.log s :=
+    Real.log_le_log (by exact_mod_cast hr) (by exact_mod_cast hrs)
+  have hbu : Real.log s ≤ Real.log d :=
+    Real.log_le_log (by exact_mod_cast hs) (by exact_mod_cast hsd)
+  have hbv : Real.log s ≤ Real.log e :=
+    Real.log_le_log (by exact_mod_cast hs) (by exact_mod_cast hse)
+  have hlog : Real.log (↑(r*(s*(d*e))) : ℝ) =
+      Real.log r+Real.log s+Real.log d+Real.log e := by
+    push_cast
+    rw [Real.log_mul hr0 (mul_ne_zero hs0 (mul_ne_zero hd0 he0)),
+      Real.log_mul hs0 (mul_ne_zero hd0 he0),Real.log_mul hd0 he0]
+    ring
+  have hh : paired (Real.log r) (Real.log s)
+      ((Real.log r+Real.log s+Real.log d+Real.log e)/2-Real.log d) ≠ 0 := by
+    simpa only [mid,hlog] using h
+  obtain ⟨_,hld,hle⟩ := balanced_logs ha hab hbu hbv hh
+  have hdlog : Real.log (↑(r*(s*(d*e))) : ℝ) < Real.log ((d:ℝ)^6) := by
+    rw [hlog,Real.log_pow]
+    simpa using hld
+  have helog : Real.log (↑(r*(s*(d*e))) : ℝ) < Real.log ((e:ℝ)^6) := by
+    rw [hlog,Real.log_pow]
+    simpa using hle
+  have hnpos : (0:ℝ) < ↑(r*(s*(d*e))) := by
+    exact_mod_cast Nat.mul_pos hr (Nat.mul_pos hs (Nat.mul_pos hd he))
+  have hdp : (0:ℝ) < (d:ℝ)^6 := pow_pos (by exact_mod_cast hd) _
+  have hep : (0:ℝ) < (e:ℝ)^6 := pow_pos (by exact_mod_cast he) _
+  exact ⟨by exact_mod_cast (Real.log_lt_log_iff hnpos hdp).mp hdlog,
+    by exact_mod_cast (Real.log_lt_log_iff hnpos hep).mp helog⟩
+
+#print axioms GoldbachLong41.balanced_logs
+#print axioms GoldbachLong41.long_factors
+end GoldbachLong41
+end
