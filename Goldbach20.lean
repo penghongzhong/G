@@ -1780,3 +1780,60 @@ theorem spectrum_peel {p m : ℕ} (hp : p.Prime) (hs : Squarefree (p*m))
 #print axioms GoldbachSpectrum44.spectrum_peel
 end GoldbachSpectrum44
 end
+
+
+/- R45: fixed-target character projection.
+   This exact identity is the finite interface for mixed correlations.
+   It uses Mathlib character orthogonality, not GRH or any unknown bound. -/
+noncomputable section
+namespace GoldbachMixed45
+open Finset
+set_option autoImplicit false
+
+theorem reflect_projection (N : ℕ) [NeZero N] (u v : ZMod N → ℂ)
+    (hu : ∀ a : ZMod N, ¬ IsUnit a → u a = 0) :
+    (∑ χ : DirichletCharacter ℂ N,
+      (∑ a : ZMod N, u a * χ ((-a)⁻¹)) *
+      (∑ b : ZMod N, v b * χ b)) =
+      (N.totient : ℂ) * ∑ a : ZMod N, u a * v (-a) := by
+  classical
+  calc
+    _ = ∑ χ : DirichletCharacter ℂ N, ∑ a : ZMod N, ∑ b : ZMod N,
+        (u a * v b) * (χ ((-a)⁻¹) * χ b) := by
+      apply sum_congr rfl
+      intro χ _
+      rw [sum_mul]
+      apply sum_congr rfl
+      intro a _
+      rw [mul_sum]
+      apply sum_congr rfl
+      intro b _
+      ring
+    _ = ∑ a : ZMod N, ∑ χ : DirichletCharacter ℂ N, ∑ b : ZMod N,
+        (u a * v b) * (χ ((-a)⁻¹) * χ b) := sum_comm
+    _ = ∑ a : ZMod N, ∑ b : ZMod N, ∑ χ : DirichletCharacter ℂ N,
+        (u a * v b) * (χ ((-a)⁻¹) * χ b) := by
+      apply sum_congr rfl
+      intro a _
+      exact sum_comm
+    _ = ∑ a : ZMod N, ∑ b : ZMod N,
+        (u a * v b) * (∑ χ : DirichletCharacter ℂ N, χ ((-a)⁻¹) * χ b) := by
+      simp_rw [mul_sum]
+    _ = _ := by
+      rw [mul_sum]
+      apply sum_congr rfl
+      intro a _
+      by_cases ha : IsUnit a
+      · have hm : IsUnit (-a) := ha.neg
+        simp_rw [DirichletCharacter.sum_char_inv_mul_char_eq ℂ hm]
+        rw [sum_eq_single (-a)]
+        · simp
+          ring
+        · intro b _ hb
+          simp [Ne.symm hb]
+        · simp
+      · simp [hu a ha]
+
+#print axioms GoldbachMixed45.reflect_projection
+end GoldbachMixed45
+end
