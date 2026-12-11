@@ -847,12 +847,14 @@ theorem frozen_factor (N D : ℕ) {n : ℕ} (hn : n ≠ 0) :
   have he : n.divisors.filter (fun d => d ≤ D) =
       (Icc 1 D).filter (fun d => d ∣ n) := by
     ext d
-    simp only [mem_filter, Nat.mem_divisors, mem_Icc, hn, and_true]
     constructor
-    · rintro ⟨hd,hD⟩
-      exact ⟨⟨Nat.pos_of_dvd_of_pos hd (Nat.pos_of_ne_zero hn),hD⟩,hd⟩
-    · rintro ⟨⟨_,hD⟩,hd⟩
-      exact ⟨hd,hD⟩
+    · intro h
+      obtain ⟨hmem,hD⟩ := mem_filter.mp h
+      have hd := Nat.dvd_of_mem_divisors hmem
+      exact mem_filter.mpr ⟨mem_Icc.mpr ⟨Nat.pos_of_dvd_of_pos hd (Nat.pos_of_ne_zero hn),hD⟩,hd⟩
+    · intro h
+      obtain ⟨hmem,hd⟩ := mem_filter.mp h
+      exact mem_filter.mpr ⟨Nat.mem_divisors.mpr ⟨hd,hn⟩,(mem_Icc.mp hmem).2⟩
   unfold frozenMob kernel
   rw [← sum_filter,he,sum_filter,mul_sum]
   apply sum_congr rfl
@@ -875,7 +877,10 @@ theorem switch_sum (N D : ℕ) (f g : ℕ → ℝ) :
   intro d _
   apply sum_congr rfl
   intro m _
-  by_cases h : d ∣ N-m <;> simp [h] <;> ring
+  by_cases h : d ∣ N-m
+  · simp only [if_pos h]
+    ring
+  · simp [h]
 
 theorem kernel_sub (D n : ℕ) (f g h : ℕ → ℝ) :
     kernel D f g n - kernel D f h n =
