@@ -1461,3 +1461,108 @@ theorem actual_four_nonpos {p q r t : ℕ}
 #print axioms GoldbachFour39.actual_four_nonpos
 end GoldbachFour39
 end
+
+/- R40: pair the two least prime factors in the original logarithmic weight.
+   The finite expansion and compact support are proved here.
+   No correlation asymptotic is assumed as a theorem. -/
+noncomputable section
+namespace GoldbachPair40
+open Finset GoldbachParity GoldbachQuadratic
+set_option autoImplicit false
+
+def paired (a b t : ℝ) : ℝ :=
+  max t 0 - max (t-a) 0 - max (t-b) 0 + max (t-a-b) 0
+
+theorem paired_eq {a b t : ℝ} (ha : 0 ≤ a) (hab : a ≤ b) :
+    paired a b t = max 0 (min a (min t (a+b-t))) := by
+  unfold paired
+  by_cases ht : t ≤ 0
+  · have h1 : t-a ≤ 0 := by linarith
+    have h2 : t-b ≤ 0 := by linarith
+    have h3 : t-a-b ≤ 0 := by linarith
+    have hm : min a (min t (a+b-t)) ≤ 0 :=
+      (min_le_right _ _).trans ((min_le_left _ _).trans ht)
+    rw [max_eq_right ht,max_eq_right h1,max_eq_right h2,max_eq_right h3,max_eq_left hm]
+    ring
+  · by_cases hta : t ≤ a
+    · have h0 : 0 ≤ t := by linarith
+      have h1 : t-a ≤ 0 := by linarith
+      have h2 : t-b ≤ 0 := by linarith
+      have h3 : t-a-b ≤ 0 := by linarith
+      have hm : t ≤ a+b-t := by linarith
+      rw [max_eq_left h0,max_eq_right h1,max_eq_right h2,max_eq_right h3,
+        min_eq_left hm,min_eq_right hta,max_eq_right h0]
+      ring
+    · by_cases htb : t ≤ b
+      · have h0 : 0 ≤ t := by linarith
+        have h1 : 0 ≤ t-a := by linarith
+        have h2 : t-b ≤ 0 := by linarith
+        have h3 : t-a-b ≤ 0 := by linarith
+        have hm : a ≤ min t (a+b-t) := le_min (by linarith) (by linarith)
+        rw [max_eq_left h0,max_eq_left h1,max_eq_right h2,max_eq_right h3,
+          min_eq_left hm,max_eq_right ha]
+        ring
+      · by_cases htab : t ≤ a+b
+        · have h0 : 0 ≤ t := by linarith
+          have h1 : 0 ≤ t-a := by linarith
+          have h2 : 0 ≤ t-b := by linarith
+          have h3 : t-a-b ≤ 0 := by linarith
+          have hm : a+b-t ≤ t := by linarith
+          have hn : a+b-t ≤ a := by linarith
+          have hp : 0 ≤ a+b-t := by linarith
+          rw [max_eq_left h0,max_eq_left h1,max_eq_left h2,max_eq_right h3,
+            min_eq_right hm,min_eq_right hn,max_eq_right hp]
+          ring
+        · have h0 : 0 ≤ t := by linarith
+          have h1 : 0 ≤ t-a := by linarith
+          have h2 : 0 ≤ t-b := by linarith
+          have h3 : 0 ≤ t-a-b := by linarith
+          have hm : min a (min t (a+b-t)) ≤ 0 :=
+            (min_le_right _ _).trans ((min_le_right _ _).trans (by linarith))
+          rw [max_eq_left h0,max_eq_left h1,max_eq_left h2,max_eq_left h3,max_eq_left hm]
+          ring
+
+theorem paired_bounds {a b t : ℝ} (ha : 0 ≤ a) (hab : a ≤ b) :
+    0 ≤ paired a b t ∧ paired a b t ≤ a := by
+  rw [paired_eq ha hab]
+  exact ⟨le_max_left _ _,max_le ha (min_le_left _ _)⟩
+
+theorem paired_support {a b t : ℝ} (ha : 0 ≤ a) (hab : a ≤ b)
+    (ht : paired a b t ≠ 0) : 0 < t ∧ t < a+b := by
+  have h : 0 < paired a b t :=
+    lt_of_le_of_ne (paired_bounds ha hab).1 (Ne.symm ht)
+  rw [paired_eq ha hab] at h
+  have hm : 0 < min a (min t (a+b-t)) := by
+    by_contra hn
+    have hn' : min a (min t (a+b-t)) ≤ 0 := le_of_not_gt hn
+    rw [max_eq_left hn'] at h
+    exact (lt_irrefl 0) h
+  have h1 : 0 < t := hm.trans_le ((min_le_right _ _).trans (min_le_left _ _))
+  have h2 : 0 < a+b-t := hm.trans_le ((min_le_right _ _).trans (min_le_right _ _))
+  exact ⟨h1,by linarith⟩
+
+theorem pair_expansion {p q m : ℕ} (hp : p.Prime) (hq : q.Prime)
+    (hs : Squarefree (p*(q*m))) (s : ℝ) :
+    cut (p*(q*m)) s =
+      ∑ d ∈ m.divisors, mob d * paired (Real.log p) (Real.log q) (s-Real.log d) := by
+  have hs' : Squarefree (q*m) := hs.squarefree_of_dvd (dvd_mul_left _ _)
+  change weight (fun t : ℝ => max t 0) (p*(q*m)) s = _
+  rw [weight_peel _ hp hs,weight_peel _ hq hs',weight_peel _ hq hs']
+  unfold weight
+  simp only [← sum_sub_distrib]
+  apply sum_congr rfl
+  intro d _
+  unfold paired
+  have h1 : s-Real.log q-Real.log d = s-Real.log d-Real.log q := by ring
+  have h2 : s-Real.log p-Real.log d = s-Real.log d-Real.log p := by ring
+  have h3 : s-Real.log p-Real.log q-Real.log d =
+      s-Real.log d-Real.log p-Real.log q := by ring
+  rw [h1,h2,h3]
+  ring
+
+#print axioms GoldbachPair40.paired_eq
+#print axioms GoldbachPair40.paired_bounds
+#print axioms GoldbachPair40.paired_support
+#print axioms GoldbachPair40.pair_expansion
+end GoldbachPair40
+end
