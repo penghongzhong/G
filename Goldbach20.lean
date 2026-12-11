@@ -624,6 +624,7 @@ theorem bad_iff_prime_square (m n : ℕ) :
     ¬ clean m n ↔ ∃ p : ℕ, p.Prime ∧ p*p ∣ m*n := by
   rw [clean_iff_squarefree_product, Nat.squarefree_iff_prime_squarefree]
   push_neg
+  rfl
 
 #print axioms GoldbachClean31.clean_iff_squarefree_product
 #print axioms GoldbachClean31.bad_iff_prime_square
