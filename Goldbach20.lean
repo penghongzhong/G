@@ -1837,3 +1837,44 @@ theorem reflect_projection (N : ℕ) [NeZero N] (u v : ZMod N → ℂ)
 #print axioms GoldbachMixed45.reflect_projection
 end GoldbachMixed45
 end
+
+
+/- R46: exact Euler factor comparison and sparse character budget.
+   The analytic L-function bounds are not established by these finite lemmas. -/
+noncomputable section
+namespace GoldbachEuler46
+open Finset
+set_option autoImplicit false
+
+theorem local_polynomial (a b : ℂ) :
+    (1-a)*(1+a-b) = (1-b)+(a*b-a^2) := by
+  ring
+
+theorem local_ratio (a b : ℂ) (ha : 1-a ≠ 0) (hb : 1-b ≠ 0) :
+    1+a-b = (1-b)/(1-a)*(1+(a*b-a^2)/(1-b)) := by
+  field_simp
+  <;> ring
+
+theorem sparse_bound {ι : Type*} (S : Finset ι) (u v : ι → ℂ)
+    {A B M : ℝ} (hA : 0 ≤ A) (hM : 0 < M)
+    (hu : ∀ i ∈ S, ‖u i‖ ≤ A) (hv : ∀ i ∈ S, ‖v i‖ ≤ B) :
+    ‖(∑ i ∈ S, u i * v i) / (M : ℂ)‖ ≤ (S.card : ℝ)*A*B/M := by
+  rw [norm_div]
+  have hnorm : ‖(M : ℂ)‖ = M := by
+    simp [Real.norm_eq_abs, abs_of_pos hM]
+  rw [hnorm]
+  apply (div_le_div_iff_of_pos_right hM).2
+  calc
+    _ ≤ ∑ i ∈ S, ‖u i * v i‖ := norm_sum_le S _
+    _ ≤ ∑ _i ∈ S, A*B := by
+      apply sum_le_sum
+      intro i hi
+      rw [norm_mul]
+      exact mul_le_mul (hu i hi) (hv i hi) (norm_nonneg _) hA
+    _ = _ := by simp [mul_assoc]
+
+#print axioms GoldbachEuler46.local_polynomial
+#print axioms GoldbachEuler46.local_ratio
+#print axioms GoldbachEuler46.sparse_bound
+end GoldbachEuler46
+end
