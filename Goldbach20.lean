@@ -1051,3 +1051,152 @@ theorem shell_correlation {b c : ℕ} (hbc : b ≤ c) (N D : ℕ) (f : ℕ → �
 #print axioms GoldbachLeast34.shell_correlation
 end GoldbachLeast34
 end
+
+/- R35: cancel signed cofactor terms before estimating their correlation.
+   Finite arithmetic only; the analytic upper bound on E_y is not asserted. -/
+noncomputable section
+namespace GoldbachCancel35
+open Finset ArithmeticFunction GoldbachParity GoldbachProducts GoldbachFixedCut33
+set_option autoImplicit false
+
+def smooth (N a : ℕ) : Prop :=
+  ∀ p : ℕ, p.Prime → p ∣ a → p^291 ≤ N^50
+
+theorem smooth_rough_coprime {N a d : ℕ} (ha : smooth N a)
+    (hd : rough (N^50) 291 d) : d.Coprime a := by
+  apply Nat.coprime_of_dvd
+  intro p hp hpd hpa
+  exact (not_lt_of_ge (ha p hp hpa)) (hd p hp hpd)
+
+theorem rough_divisor_split {N a b d : ℕ} (ha : smooth N a)
+    (hd : rough (N^50) 291 d) : d ∣ a*b ↔ d ∣ b := by
+  constructor
+  · exact (smooth_rough_coprime ha hd).dvd_of_dvd_mul_left
+  · intro h
+    exact dvd_mul_of_dvd_right h a
+
+theorem rough_of_divisor {N b d : ℕ} (hb : rough (N^50) 291 b) (hd : d ∣ b) :
+    rough (N^50) 291 d := by
+  intro p hp h
+  exact hb p hp (dvd_trans h hd)
+
+theorem full_cut_cancel {D b : ℕ} (hb : 1 < b) (hD : b ≤ D) :
+    frozenMob D b = 0 := by
+  have hsum : (∑ d ∈ b.divisors, mob d) = 0 := by
+    unfold mob
+    rw [← Int.cast_sum, ← coe_mul_zeta_apply, moebius_mul_coe_zeta,
+      one_apply_ne (ne_of_gt hb), Int.cast_zero]
+  calc
+    frozenMob D b = ∑ d ∈ b.divisors, mob d := by
+      unfold frozenMob
+      apply sum_congr rfl
+      intro d hd
+      have h := (Nat.le_of_dvd (by omega : 0 < b) (Nat.dvd_of_mem_divisors hd)).trans hD
+      exact if_pos h
+    _ = 0 := hsum
+
+open Classical in
+def signedDivisors (N D n : ℕ) : ℝ :=
+  GoldbachFixedCut33.kernel D (fun d => mob d * exactRough N d) (fun _ => 1) n
+
+theorem group_large_part {N D a b : ℕ} (ha : smooth N a)
+    (hb : rough (N^50) 291 b) (hb0 : b ≠ 0) :
+    signedDivisors N D (a*b) = frozenMob D b := by
+  classical
+  have h1 : signedDivisors N D (a*b) = signedDivisors N D b := by
+    unfold signedDivisors GoldbachFixedCut33.kernel
+    apply sum_congr rfl
+    intro d _
+    by_cases hd : rough (N^50) 291 d
+    · rw [rough_divisor_split ha hd]
+    · simp [exactRough,hd]
+  have h2 := frozen_factor N D hb0
+  have h3 : exactRough N b = 1 := by simp [exactRough,hb]
+  rw [h3,one_mul] at h2
+  rw [h1,h2]
+  unfold signedDivisors GoldbachFixedCut33.kernel
+  apply sum_congr rfl
+  intro d _
+  by_cases hd : d ∣ b
+  · have hr : rough (N^50) 291 (b/d) := by
+      apply rough_of_divisor hb
+      exact ⟨d, (Nat.mul_div_cancel' hd).symm.trans (Nat.mul_comm d (b/d))⟩
+    simp [hd,exactRough,hr]
+  · simp [hd]
+
+theorem group_cancel {N D a b : ℕ} (ha : smooth N a)
+    (hb : rough (N^50) 291 b) (hb1 : 1 < b) (hD : b ≤ D) :
+    signedDivisors N D (a*b) = 0 := by
+  rw [group_large_part ha hb (by omega),full_cut_cancel hb1 hD]
+
+theorem avoids_mul (c a b : ℕ) :
+    GoldbachLeast34.avoids c (a*b) ↔
+      GoldbachLeast34.avoids c a ∧ GoldbachLeast34.avoids c b := by
+  constructor
+  · intro h
+    exact ⟨fun p hp hd => h p hp (dvd_mul_of_dvd_left hd b),
+      fun p hp hd => h p hp (dvd_mul_of_dvd_right hd a)⟩
+  · rintro ⟨ha,hb⟩ p hp hd
+    rcases hp.dvd_mul.mp hd with h|h
+    · exact ha p hp h
+    · exact hb p hp h
+
+theorem presieve_quotient {c n d : ℕ} (hd : d ∣ n)
+    (ha : GoldbachLeast34.avoids c d) :
+    GoldbachLeast34.presieve c n = GoldbachLeast34.presieve c (n/d) := by
+  classical
+  have h := avoids_mul c d (n/d)
+  rw [Nat.mul_div_cancel' hd] at h
+  unfold GoldbachLeast34.presieve
+  rw [h]
+  simp [ha]
+
+theorem grouped_shell {N D y z a b : ℕ} (ha : smooth N a)
+    (hb : rough (N^50) 291 b) (hb0 : b ≠ 0) (hyz : y ≤ z)
+    (hcut : ∀ p : ℕ, p.Prime → N^50 < p^291 → z < p) :
+    GoldbachFixedCut33.kernel D (fun d => mob d * exactRough N d)
+        (fun t => GoldbachLeast34.presieve y t - GoldbachLeast34.presieve z t) (a*b) =
+      (GoldbachLeast34.presieve y (a*b) - GoldbachLeast34.presieve z (a*b)) *
+        frozenMob D b := by
+  classical
+  rw [← group_large_part ha hb hb0]
+  unfold signedDivisors GoldbachFixedCut33.kernel
+  rw [mul_sum]
+  apply sum_congr rfl
+  intro d _
+  by_cases hd : d ∣ a*b
+  · simp only [if_pos hd]
+    by_cases hr : rough (N^50) 291 d
+    · have hz : GoldbachLeast34.avoids z d := fun p hp hpdiv => hcut p hp (hr p hp hpdiv)
+      have hy : GoldbachLeast34.avoids y d := fun p hp hpdiv => lt_of_le_of_lt hyz (hz p hp hpdiv)
+      rw [← presieve_quotient hd hy, ← presieve_quotient hd hz]
+      ring
+    · simp [exactRough,hr]
+  · simp [hd]
+
+-- Analytic estimates are arguments, not axioms or established distribution bounds.
+theorem unchanged_margin {N : ℕ} {W T Q : ℕ → ℝ} {X M E : ℝ}
+    (hx : 0 < X)
+    (htab : ∀ m ∈ window N,
+      W (N-m) = GoldbachBalance.prime (N-m)-2*T (N-m)+6*Q (N-m))
+    (ht : 0 ≤ GoldbachBalance.corr N GoldbachBalance.prime T)
+    (hq : 60000 * GoldbachBalance.corr N GoldbachBalance.prime Q ≤ 106 * X)
+    (hgap : 1000*E + 11*X ≤ 1000*M)
+    (herr : 10000*(M-E-GoldbachBalance.corr N GoldbachBalance.prime W) ≤ X) :
+    GoldbachCircle.Represented N ∧ 3*X ≤ 10000*good N := by
+  have he := GoldbachMidpoint32.correlation_table N W T Q htab
+  have hz : 3*X ≤ 10000*good N := by linarith only [he,ht,hq,hgap,herr]
+  exact ⟨represented (by linarith only [hx,hz]),hz⟩
+
+#print axioms GoldbachCancel35.smooth_rough_coprime
+#print axioms GoldbachCancel35.rough_divisor_split
+#print axioms GoldbachCancel35.rough_of_divisor
+#print axioms GoldbachCancel35.full_cut_cancel
+#print axioms GoldbachCancel35.group_large_part
+#print axioms GoldbachCancel35.group_cancel
+#print axioms GoldbachCancel35.avoids_mul
+#print axioms GoldbachCancel35.presieve_quotient
+#print axioms GoldbachCancel35.grouped_shell
+#print axioms GoldbachCancel35.unchanged_margin
+end GoldbachCancel35
+end
