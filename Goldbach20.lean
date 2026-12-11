@@ -1348,3 +1348,116 @@ theorem rough_twist_sufficient {N : ℕ} {P : Finset ℕ} (hp : ∀ p ∈ P, p.P
 #print axioms GoldbachSmall38.rough_twist_sufficient
 end GoldbachSmall38
 end
+
+/- R39: exact four-prime centered logarithmic weight.
+   The real-variable identity and arithmetic factor expansion are finite.
+   No unproved analytic estimate is asserted. -/
+noncomputable section
+namespace GoldbachFour39
+open Finset ArithmeticFunction GoldbachParity GoldbachQuadratic
+set_option autoImplicit false
+
+def four (x a b c d : ℝ) : ℝ :=
+  max x 0 -
+    (max (x-a) 0 + max (x-b) 0 + max (x-c) 0 + max (x-d) 0) +
+    (max (x-a-b) 0 + max (x-a-c) 0 + max (x-a-d) 0 +
+      max (x-b-c) 0 + max (x-b-d) 0 + max (x-c-d) 0) -
+    (max (x-a-b-c) 0 + max (x-a-b-d) 0 +
+      max (x-a-c-d) 0 + max (x-b-c-d) 0) +
+    max (x-a-b-c-d) 0
+
+theorem four_formula {x a b c d : ℝ}
+    (ha : 0 ≤ a) (hab : a ≤ b) (hbc : b ≤ c) (hcd : c ≤ d)
+    (hx : 2*x = a+b+c+d) :
+    four x a b c d = -2 * min a (max (x-d) 0) := by
+  have h0 : 0 ≤ x := by linarith
+  have h1 : 0 ≤ x-a := by linarith
+  have h2 : 0 ≤ x-b := by linarith
+  have h3 : 0 ≤ x-c := by linarith
+  have h12 : 0 ≤ x-a-b := by linarith
+  have h13 : 0 ≤ x-a-c := by linarith
+  have h24 : x-b-d ≤ 0 := by linarith
+  have h34 : x-c-d ≤ 0 := by linarith
+  have h124 : x-a-b-d ≤ 0 := by linarith
+  have h134 : x-a-c-d ≤ 0 := by linarith
+  have h234 : x-b-c-d ≤ 0 := by linarith
+  have h1234 : x-a-b-c-d ≤ 0 := by linarith
+  unfold four
+  simp only [max_eq_left h0,max_eq_left h1,max_eq_left h2,
+    max_eq_left h3,max_eq_left h12,max_eq_left h13,max_eq_right h24,
+    max_eq_right h34,max_eq_right h124,max_eq_right h134,
+    max_eq_right h234,max_eq_right h1234]
+  by_cases hd : d ≤ x
+  · have h4 : 0 ≤ x-d := by linarith
+    have h123 : x-a-b-c ≤ 0 := by linarith
+    simp only [max_eq_left h4,max_eq_right h123]
+    by_cases had : a+d ≤ x
+    · have h14 : 0 ≤ x-a-d := by linarith
+      have h23 : x-b-c ≤ 0 := by linarith
+      have hm : a ≤ x-d := by linarith
+      rw [max_eq_left h14,max_eq_right h23,min_eq_left hm]
+      linarith
+    · have h14 : x-a-d ≤ 0 := by linarith
+      have h23 : 0 ≤ x-b-c := by linarith
+      have hm : x-d ≤ a := by linarith
+      rw [max_eq_right h14,max_eq_left h23,min_eq_right hm]
+      linarith
+  · have h4 : x-d ≤ 0 := by linarith
+    have h123 : 0 ≤ x-a-b-c := by linarith
+    have h14 : x-a-d ≤ 0 := by linarith
+    have h23 : 0 ≤ x-b-c := by linarith
+    rw [max_eq_right h4,max_eq_left h123,max_eq_right h14,
+      max_eq_left h23,min_eq_right ha]
+    linarith
+
+theorem four_nonpos {x a b c d : ℝ}
+    (ha : 0 ≤ a) (hab : a ≤ b) (hbc : b ≤ c) (hcd : c ≤ d)
+    (hx : 2*x = a+b+c+d) : four x a b c d ≤ 0 := by
+  rw [four_formula ha hab hbc hcd hx]
+  have h : 0 ≤ min a (max (x-d) 0) := le_min ha (le_max_right _ _)
+  linarith
+
+theorem factor_expansion {p q r t : ℕ}
+    (hp : p.Prime) (hq : q.Prime) (hr : r.Prime) (ht : t.Prime)
+    (hs : Squarefree (p*(q*(r*t)))) (x : ℝ) :
+    cut (p*(q*(r*t))) x =
+      four x (Real.log p) (Real.log q) (Real.log r) (Real.log t) := by
+  have h1 : Squarefree (q*(r*t)) := hs.squarefree_of_dvd (dvd_mul_left _ _)
+  have h2 : Squarefree (r*t) := h1.squarefree_of_dvd (dvd_mul_left _ _)
+  change weight (fun z : ℝ => max z 0) (p*(q*(r*t))) x = _
+  simp only [weight_peel _ hp hs,weight_peel _ hq h1,
+    weight_peel _ hr h2,prime_weight _ ht,four]
+  ring
+
+theorem actual_four_nonpos {p q r t : ℕ}
+    (hp : p.Prime) (hq : q.Prime) (hr : r.Prime) (ht : t.Prime)
+    (hpq : p ≤ q) (hqr : q ≤ r) (hrt : r ≤ t)
+    (hs : Squarefree (p*(q*(r*t)))) :
+    cut (p*(q*(r*t))) (mid (p*(q*(r*t)))) ≤ 0 := by
+  have ha : 0 ≤ Real.log p := Real.log_nonneg (Nat.one_le_cast.mpr hp.one_lt.le)
+  have hab : Real.log p ≤ Real.log q :=
+    Real.log_le_log (by exact_mod_cast hp.pos) (by exact_mod_cast hpq)
+  have hbc : Real.log q ≤ Real.log r :=
+    Real.log_le_log (by exact_mod_cast hq.pos) (by exact_mod_cast hqr)
+  have hcd : Real.log r ≤ Real.log t :=
+    Real.log_le_log (by exact_mod_cast hr.pos) (by exact_mod_cast hrt)
+  have hp0 : (p : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hp.ne_zero
+  have hq0 : (q : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hq.ne_zero
+  have hr0 : (r : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hr.ne_zero
+  have ht0 : (t : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr ht.ne_zero
+  have hx : 2*mid (p*(q*(r*t))) =
+      Real.log p + Real.log q + Real.log r + Real.log t := by
+    unfold mid
+    push_cast
+    rw [Real.log_mul hp0 (mul_ne_zero hq0 (mul_ne_zero hr0 ht0)),
+      Real.log_mul hq0 (mul_ne_zero hr0 ht0),Real.log_mul hr0 ht0]
+    ring
+  rw [factor_expansion hp hq hr ht hs]
+  exact four_nonpos ha hab hbc hcd hx
+
+#print axioms GoldbachFour39.four_formula
+#print axioms GoldbachFour39.four_nonpos
+#print axioms GoldbachFour39.factor_expansion
+#print axioms GoldbachFour39.actual_four_nonpos
+end GoldbachFour39
+end
