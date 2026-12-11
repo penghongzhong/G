@@ -497,3 +497,114 @@ theorem no_rep_contrast {N : ℕ} {X : ℝ}
 #print axioms GoldbachContrast30.no_rep_contrast
 end GoldbachContrast30
 end
+
+
+/- R31: trim repeated factors and common factors.
+   All inequalities below are exact finite statements.
+   The analytic upper bound on the clean correlation is NOT asserted. -/
+noncomputable section
+namespace GoldbachClean31
+open Finset GoldbachProducts GoldbachBalance GoldbachContrast30
+set_option autoImplicit false
+
+def clean (m n : ℕ) : Prop :=
+  Squarefree m ∧ Squarefree n ∧ Nat.Coprime m n
+
+def defect (N m n : ℕ) : ℝ :=
+  roughBit N m * roughBit N n - mask N 3 m * mask N 4 n
+
+theorem prime_nonneg (n : ℕ) : 0 ≤ prime n := by
+  classical
+  unfold prime
+  split <;> norm_num
+
+theorem rough_bounds (N n : ℕ) : 0 ≤ roughBit N n ∧ roughBit N n ≤ 1 := by
+  classical
+  unfold roughBit
+  split <;> norm_num
+
+theorem defect_bounds (N m n : ℕ) :
+    0 ≤ defect N m n ∧ defect N m n ≤ roughBit N m * roughBit N n := by
+  obtain ⟨hm0, hm⟩ := mask_bounds N 3 m
+  obtain ⟨hn0, hn⟩ := mask_bounds N 4 n
+  have hm' : mask N 3 m ≤ roughBit N m := by linarith only [hm, prime_nonneg m]
+  have hn' : mask N 4 n ≤ roughBit N n := by linarith only [hn, prime_nonneg n]
+  have h := mul_le_mul hm' hn' hn0 (rough_bounds N m).1
+  have hp := mul_nonneg hm0 hn0
+  unfold defect
+  constructor <;> linarith only [h, hp]
+
+theorem defect_le_one (N m n : ℕ) : defect N m n ≤ 1 := by
+  have h := mul_le_mul (rough_bounds N m).2 (rough_bounds N n).2
+    (rough_bounds N n).1 (show (0:ℝ) ≤ 1 by norm_num)
+  exact (defect_bounds N m n).2.trans (by simpa using h)
+
+open Classical in
+def trimmed (N : ℕ) : ℝ :=
+  ∑ m ∈ window N, if clean m (N-m) then defect N m (N-m) else 0
+
+open Classical in
+def badMass (N : ℕ) : ℝ :=
+  ∑ m ∈ window N, if clean m (N-m) then 0
+    else roughBit N m * roughBit N (N-m)
+
+theorem contrast_sum (N : ℕ) :
+    contrast N = ∑ m ∈ window N, defect N m (N-m) := by
+  simp only [contrast, corr, defect, sum_sub_distrib]
+
+theorem trimming_loss (N : ℕ) :
+    0 ≤ contrast N - trimmed N ∧ contrast N - trimmed N ≤ badMass N := by
+  classical
+  rw [contrast_sum]
+  unfold trimmed badMass
+  rw [← sum_sub_distrib]
+  constructor
+  · apply sum_nonneg
+    intro m _
+    by_cases h : clean m (N-m)
+    · simp [h]
+    · simpa [h] using (defect_bounds N m (N-m)).1
+  · apply sum_le_sum
+    intro m _
+    by_cases h : clean m (N-m)
+    · simp [h]
+    · simpa [h] using (defect_bounds N m (N-m)).2
+
+theorem common_divisor_target {N m d : ℕ} (hm : m ≤ N)
+    (h1 : d ∣ m) (h2 : d ∣ N-m) : d ∣ N := by
+  have h := dvd_add h1 h2
+  rwa [Nat.add_sub_of_le hm] at h
+
+theorem clean_certificate {N : ℕ} {X : ℝ} (hx : 0 < X)
+    (h1 : 2886*X ≤ 1000*corr N prime (roughBit N))
+    (h2 : 2886*X ≤ 1000*corr N (roughBit N) prime)
+    (hb : 1000*badMass N ≤ X)
+    (hc : 50*trimmed N ≤ 287*X) :
+    GoldbachCircle.Represented N ∧ 31*X ≤ 1000*good N := by
+  have h := contrast_lower N
+  have hl := (trimming_loss N).2
+  have hz : 31*X ≤ 1000*good N := by linarith only [h,hl,h1,h2,hb,hc]
+  exact ⟨represented (by linarith only [hx,hz]),hz⟩
+
+theorem clean_no_rep {N : ℕ} {X : ℝ}
+    (h1 : 2886*X ≤ 1000*corr N prime (roughBit N))
+    (h2 : 2886*X ≤ 1000*corr N (roughBit N) prime)
+    (hb : 1000*badMass N ≤ X)
+    (hn : ¬ GoldbachCircle.Represented N) :
+    5771*X ≤ 1000*trimmed N := by
+  have hz : good N ≤ 0 := le_of_not_gt (fun h => hn (represented h))
+  have h := contrast_lower N
+  have hl := (trimming_loss N).2
+  linarith only [hz,h,hl,h1,h2,hb]
+
+#print axioms GoldbachClean31.prime_nonneg
+#print axioms GoldbachClean31.rough_bounds
+#print axioms GoldbachClean31.defect_bounds
+#print axioms GoldbachClean31.defect_le_one
+#print axioms GoldbachClean31.contrast_sum
+#print axioms GoldbachClean31.trimming_loss
+#print axioms GoldbachClean31.common_divisor_target
+#print axioms GoldbachClean31.clean_certificate
+#print axioms GoldbachClean31.clean_no_rep
+end GoldbachClean31
+end
