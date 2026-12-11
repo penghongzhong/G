@@ -3,6 +3,7 @@ on:
   push:
     paths:
       - 'Goldbach23.lean'
+      - '.github/workflows/goldbach23.yml'
   workflow_dispatch:
 
 permissions:
@@ -38,7 +39,7 @@ jobs:
           cd mathlib
           lake env lean --trust=0 -j1 -DwarningAsError=true -o .lake/build/lib/lean/Goldbach16.olean Goldbach16.lean | tee ../base.log
           lake env lean --trust=0 -j1 -DwarningAsError=true -o .lake/build/lib/lean/Goldbach17.olean Goldbach17.lean | tee ../middle.log
-          lake env lean --trust=0 -j1 -DwarningAsError=true -o .lake/build/lib/lean/Goldbach18.olean Goldbach18.lean | tee ../quad.log ../products.log
+          lake env lean --trust=0 -j1 -DwarningAsError=true -o .lake/build/lib/lean/Goldbach18.olean Goldbach18.lean | tee ../quad.log
           lake env lean --trust=0 -j1 -DwarningAsError=true -o .lake/build/lib/lean/Goldbach19.olean Goldbach19.lean | tee ../products.log
           lake env lean --trust=0 -j1 -DwarningAsError=true Goldbach23.lean | tee ../lean.log
-          ! grep -E 'sorryAx|Lean.ofReduceBool|Lean.trustCompiler' ../lean.log ../middle.log ../base.log ../quad.log
+          ! grep -E 'sorryAx|Lean.ofReduceBool|Lean.trustCompiler' ../lean.log ../middle.log ../base.log ../quad.log ../products.log
