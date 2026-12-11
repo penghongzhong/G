@@ -1693,3 +1693,90 @@ theorem high_center_bound {n K : ℕ} (hs : Squarefree n) (hk : K ≤ degree n) 
 #print axioms GoldbachTail42.high_center_bound
 end GoldbachTail42
 end
+
+/- R44: centered squarefree divisor spectrum.
+   This module proves finite arithmetic factorization. The Fourier integral
+   and uniform spectral window estimates are paper results, not Lean inputs. -/
+noncomputable section
+namespace GoldbachSpectrum44
+open Finset ArithmeticFunction GoldbachQuadratic
+set_option autoImplicit false
+
+def charDiv (f : ℕ → ℂ) (n : ℕ) : ℂ :=
+  ∑ d ∈ n.divisors, (moebius d : ℂ) * f d
+
+theorem charDiv_peel {p m : ℕ} (hp : p.Prime) (hs : Squarefree (p*m))
+    (f : ℕ → ℂ) (hf : ∀ d ∈ m.divisors, f (p*d) = f p * f d) :
+    charDiv f (p*m) = (1-f p) * charDiv f m := by
+  have hcop := Nat.coprime_of_squarefree_mul hs
+  have hdis : Disjoint m.divisors (m.divisors.image (fun d => p*d)) := by
+    apply disjoint_left.mpr
+    intro d hd he
+    obtain ⟨b,_,rfl⟩ := mem_image.mp he
+    exact (hp.coprime_iff_not_dvd.mp hcop)
+      (dvd_trans (dvd_mul_right p b) (Nat.dvd_of_mem_divisors hd))
+  have hinj : Set.InjOn (fun d : ℕ => p*d) (↑m.divisors : Set ℕ) := by
+    intro a _ b _ h
+    exact Nat.eq_of_mul_eq_mul_left hp.pos h
+  unfold charDiv
+  rw [divs_prime_mul hp hs, sum_union hdis, sum_image hinj]
+  have hsum : (∑ d ∈ m.divisors, (moebius (p*d) : ℂ) * f (p*d)) =
+      -(f p * ∑ d ∈ m.divisors, (moebius d : ℂ) * f d) := by
+    rw [mul_sum, ← sum_neg_distrib]
+    apply sum_congr rfl
+    intro d hd
+    rw [isMultiplicative_moebius.map_mul_of_coprime
+      (hcop.of_dvd_right (Nat.dvd_of_mem_divisors hd)),moebius_apply_prime hp,hf d hd]
+    push_cast
+    ring
+  rw [hsum]
+  ring
+
+def phase (t : ℝ) (n : ℕ) : ℂ :=
+  Complex.exp (↑(t * Real.log n) * Complex.I)
+
+theorem phase_mul (t : ℝ) {a b : ℕ} (ha : a ≠ 0) (hb : b ≠ 0) :
+    phase t (a*b) = phase t a * phase t b := by
+  unfold phase
+  rw [Nat.cast_mul,Real.log_mul (Nat.cast_ne_zero.mpr ha) (Nat.cast_ne_zero.mpr hb),
+    mul_add,Complex.ofReal_add,add_mul,Complex.exp_add]
+
+theorem phase_add (a b : ℝ) (n : ℕ) :
+    phase (a+b) n = phase a n * phase b n := by
+  unfold phase
+  rw [add_mul,Complex.ofReal_add,add_mul,Complex.exp_add]
+
+def spectrum (t : ℝ) (n : ℕ) : ℂ :=
+  phase (-t/2) n * charDiv (phase t) n
+
+theorem local_factor (t : ℝ) (p : ℕ) :
+    phase (-t/2) p * (1-phase t p) = phase (-t/2) p - phase (t/2) p := by
+  rw [mul_sub,mul_one,← phase_add]
+  have h : -t/2+t = t/2 := by ring
+  rw [h]
+
+theorem spectrum_one (t : ℝ) : spectrum t 1 = 1 := by
+  simp [spectrum,phase,charDiv]
+
+theorem spectrum_peel {p m : ℕ} (hp : p.Prime) (hs : Squarefree (p*m))
+    (t : ℝ) :
+    spectrum t (p*m) =
+      (phase (-t/2) p - phase (t/2) p) * spectrum t m := by
+  have hm : m ≠ 0 := right_ne_zero_of_mul hs.ne_zero
+  have hf : ∀ d ∈ m.divisors, phase t (p*d) = phase t p * phase t d := by
+    intro d hd
+    have hd0 : d ≠ 0 := (Nat.pos_of_dvd_of_pos (Nat.dvd_of_mem_divisors hd)
+      (Nat.pos_of_ne_zero hm)).ne'
+    exact phase_mul t hp.ne_zero hd0
+  unfold spectrum
+  rw [phase_mul (-t/2) hp.ne_zero hm, charDiv_peel hp hs (phase t) hf, ← local_factor]
+  ring
+
+#print axioms GoldbachSpectrum44.charDiv_peel
+#print axioms GoldbachSpectrum44.phase_mul
+#print axioms GoldbachSpectrum44.phase_add
+#print axioms GoldbachSpectrum44.local_factor
+#print axioms GoldbachSpectrum44.spectrum_one
+#print axioms GoldbachSpectrum44.spectrum_peel
+end GoldbachSpectrum44
+end
