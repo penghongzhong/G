@@ -1853,7 +1853,7 @@ theorem local_polynomial (a b : ℂ) :
 theorem local_ratio (a b : ℂ) (ha : 1-a ≠ 0) (hb : 1-b ≠ 0) :
     1+a-b = (1-b)/(1-a)*(1+(a*b-a^2)/(1-b)) := by
   field_simp
-  <;> ring
+  ring
 
 theorem sparse_bound {ι : Type*} (S : Finset ι) (u v : ι → ℂ)
     {A B M : ℝ} (hA : 0 ≤ A) (hM : 0 < M)
