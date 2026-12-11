@@ -1204,3 +1204,80 @@ theorem unchanged_margin {N : ℕ} {W T Q : ℕ → ℝ} {X M E : ℝ}
 #print axioms GoldbachCancel35.unchanged_margin
 end GoldbachCancel35
 end
+
+/- R36: exact shell transfer and injectivity of adaptive BV moduli.
+   The fundamental lemma and distribution estimates remain paper inputs. -/
+noncomputable section
+namespace GoldbachAdaptive36
+open Finset GoldbachProducts GoldbachCancel35
+set_option autoImplicit false
+
+theorem modulus_unique {N d d' k k' : ℕ}
+    (hd : rough (N^50) 291 d) (hd' : rough (N^50) 291 d')
+    (hk : smooth N k) (hk' : smooth N k')
+    (hpos : 0 < d) (h : d*k=d'*k') :
+    d=d' ∧ k=k' := by
+  have h1 : d ∣ k'*d' := by
+    rw [Nat.mul_comm k' d', ← h]
+    exact dvd_mul_right d k
+  have h2 : d' ∣ k*d := by
+    rw [Nat.mul_comm k d,h]
+    exact dvd_mul_right d' k'
+  have h3 := Nat.dvd_antisymm
+    ((rough_divisor_split hk' hd).mp h1)
+    ((rough_divisor_split hk hd').mp h2)
+  subst d'
+  exact ⟨rfl,Nat.eq_of_mul_eq_mul_left hpos h⟩
+
+theorem weighted_error {ι : Type*} (S : Finset ι) (w a b e : ι → ℝ)
+    (h : ∀ i ∈ S, |a i-b i| ≤ e i) :
+    |(∑ i ∈ S,w i*a i)-(∑ i ∈ S,w i*b i)| ≤ ∑ i ∈ S,|w i|*e i := by
+  rw [← sum_sub_distrib]
+  simp_rw [← mul_sub]
+  apply (abs_sum_le_sum_abs _ _).trans
+  apply sum_le_sum
+  intro i hi
+  rw [abs_mul]
+  exact mul_le_mul_of_nonneg_left (h i hi) (abs_nonneg _)
+
+def sifted (N D u : ℕ) (f : ℕ → ℝ) : ℝ :=
+  GoldbachBalance.corr N GoldbachBalance.prime
+    (GoldbachFixedCut33.kernel D f (GoldbachLeast34.presieve u))
+
+def shellMass (N D u v : ℕ) (f : ℕ → ℝ) : ℝ :=
+  GoldbachBalance.corr N GoldbachBalance.prime
+    (GoldbachFixedCut33.kernel D f (fun n =>
+      GoldbachLeast34.presieve u n-GoldbachLeast34.presieve v n))
+
+theorem shell_exact (N D u v : ℕ) (f : ℕ → ℝ) :
+    shellMass N D u v f = sifted N D u f-sifted N D v f := by
+  have h := GoldbachFixedCut33.cofactor_split N D f
+    (GoldbachLeast34.presieve u) (GoldbachLeast34.presieve v)
+  unfold shellMass sifted
+  linarith only [h]
+
+theorem shell_add (N D u v t : ℕ) (f : ℕ → ℝ) :
+    shellMass N D u t f = shellMass N D u v f+shellMass N D v t f := by
+  simp only [shell_exact]
+  ring
+
+theorem low_shell_bound {N D y t z : ℕ} (f : ℕ → ℝ)
+    {My Mt eps eta : ℝ}
+    (hy : |sifted N D y f-My| ≤ eps)
+    (ht : |sifted N D t f-Mt| ≤ eta) :
+    |(My-shellMass N D y z f)-(Mt-shellMass N D t z f)| ≤ eps+eta := by
+  rw [shell_exact N D y z f,shell_exact N D t z f]
+  calc
+    _ = |(sifted N D t f-Mt)-(sifted N D y f-My)| := by
+      congr 1
+      ring
+    _ ≤ |sifted N D t f-Mt|+|sifted N D y f-My| := abs_sub _ _
+    _ ≤ eps+eta := add_le_add ht hy
+
+#print axioms GoldbachAdaptive36.modulus_unique
+#print axioms GoldbachAdaptive36.weighted_error
+#print axioms GoldbachAdaptive36.shell_exact
+#print axioms GoldbachAdaptive36.shell_add
+#print axioms GoldbachAdaptive36.low_shell_bound
+end GoldbachAdaptive36
+end
