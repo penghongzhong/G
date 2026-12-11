@@ -630,3 +630,149 @@ theorem bad_iff_prime_square (m n : ℕ) :
 #print axioms GoldbachClean31.bad_iff_prime_square
 end GoldbachClean31
 end
+
+
+/- R32: exact centered Moebius cutoff, actual finite arithmetic lemmas.
+   The balanced-three and five-factor table and the analytic estimates
+   are not asserted as proved inputs by this module. -/
+noncomputable section
+namespace GoldbachMidpoint32
+open Finset ArithmeticFunction GoldbachParity GoldbachQuadratic
+open GoldbachProducts GoldbachBalance
+set_option autoImplicit false
+
+def shortMob (n : ℕ) : ℝ :=
+  ∑ d ∈ n.divisors, if d*d<n then mob d else 0
+
+theorem not_square {n d : ℕ} (hs : Squarefree n) (hn : n ≠ 1) :
+    d*d ≠ n := by
+  intro h
+  have hd : d ≠ 1 := by
+    intro he
+    subst d
+    norm_num at h
+    exact hn h.symm
+  have hh : Squarefree (d^2) := by simpa only [pow_two,h] using hs
+  have hx := (Nat.squarefree_pow_iff hd (by decide : (2:ℕ) ≠ 0)).mp hh
+  omega
+
+theorem half_prime {p : ℕ} (hp : p.Prime) : shortMob p = 1 := by
+  have h : ¬ p*p < p := by
+    have h' : p*1 ≤ p*p := Nat.mul_le_mul_left _ hp.one_lt.le
+    omega
+  unfold shortMob
+  rw [hp.divisors, sum_insert (by simpa using hp.ne_one.symm), sum_singleton]
+  simp [hp.one_lt,h,mob]
+
+theorem half_even_zero {n : ℕ} (hs : Squarefree n) (hn : n ≠ 1)
+    (he : Even (degree n)) : shortMob n = 0 := by
+  let w := fun d : ℕ => if d*d<n then mob d else 0
+  have hm : mob n = 1 := mob_even hs he
+  have hp (d : ℕ) (hd : d ∈ n.divisors) :
+      w d + w (n/d) = mob d := by
+    obtain ⟨hdv,hn0⟩ := Nat.mem_divisors.mp hd
+    have heq : d*(n/d) = n := Nat.mul_div_cancel' hdv
+    have hne : d ≠ n/d := by
+      intro h
+      apply not_square hs hn (d:=d)
+      calc d*d = d*(n/d) := congrArg (fun x => d*x) h
+           _ = n := heq
+    have hdpos : 0 < d := Nat.pos_of_dvd_of_pos hdv (Nat.pos_of_ne_zero hn0)
+    have hepos : 0 < n/d := by
+      by_contra h
+      have hh : n/d=0 := by omega
+      rw [hh,mul_zero] at heq
+      exact hn0 heq.symm
+    rcases lt_or_gt_of_ne hne with hlt|hlt
+    · have h1 : d*d < n := by
+        simpa only [heq] using Nat.mul_lt_mul_of_pos_left hlt hdpos
+      have h2 : n ≤ (n/d)*(n/d) := by
+        calc n = d*(n/d) := heq.symm
+             _ ≤ _ := Nat.mul_le_mul_right _ hlt.le
+      simp [w,h1,not_lt_of_ge h2]
+    · have h1 : n ≤ d*d := by
+        calc n = d*(n/d) := heq.symm
+             _ ≤ _ := Nat.mul_le_mul_left _ hlt.le
+      have h2 : (n/d)*(n/d) < n := by
+        calc (n/d)*(n/d) < d*(n/d) := Nat.mul_lt_mul_of_pos_right hlt hepos
+             _ = n := heq
+      simp [w,not_lt_of_ge h1,h2,complement_mob hs hdv,hm]
+  have hsum : (∑ d ∈ n.divisors, mob d) = 0 := by
+    unfold mob
+    rw [← Int.cast_sum, ← coe_mul_zeta_apply, moebius_mul_coe_zeta,
+      one_apply_ne hn, Int.cast_zero]
+  have h : shortMob n + shortMob n = 0 := by
+    calc
+      _ = (∑ d ∈ n.divisors, w d) + (∑ d ∈ n.divisors, w (n/d)) := by
+        rw [Nat.sum_div_divisors]
+        rfl
+      _ = ∑ d ∈ n.divisors, mob d := by
+        rw [← sum_add_distrib]
+        exact sum_congr rfl hp
+      _ = 0 := hsum
+  linarith only [h]
+
+theorem triple_above_root {N p q r : ℕ} (hN : 0 < N)
+    (hp : N^50 < p^291) (hq : N^50 < q^291)
+    (hr : N^50 < r^291) : N < (p*q*r)^2 := by
+  have hprod : N^150 < (p*q*r)^291 := by
+    calc
+      N^150 = N^50*N^50*N^50 := by ring
+      _ < p^291*q^291*r^291 := by gcongr
+      _ = _ := by simp only [mul_pow]
+  by_contra h
+  have hl : (p*q*r)^2 ≤ N := le_of_not_gt h
+  have hu := Nat.pow_le_pow_left hl 291
+  have hh : N^300 < ((p*q*r)^2)^291 := by
+    calc
+      N^300 = (N^150)^2 := by rw [← pow_mul]; norm_num
+      _ < ((p*q*r)^291)^2 := by gcongr
+      _ = _ := by rw [← pow_mul, ← pow_mul]; norm_num
+  have hb : N^291 ≤ N^300 := Nat.pow_le_pow_right hN (by decide)
+  exact (not_lt_of_ge (hu.trans hb)) hh
+
+/-- Arithmetic lookup: the divisor-count classification is explicit,
+    and the remaining combinatorial identities are paper inputs. -/
+theorem count_table (k u v : ℕ)
+    (h : (k=1 ∧ u=0 ∧ v=0) ∨
+      (k=2 ∧ u=1 ∧ v=0) ∨
+      (k=3 ∧ u=2 ∧ v=1) ∨
+      (k=3 ∧ u=3 ∧ v=0) ∨
+      (k=4 ∧ u=4 ∧ v=3) ∨
+      (k=5 ∧ u=5 ∧ v=10)) :
+    (1:ℤ)-(u:ℤ)+(v:ℤ) =
+      (if k=1 then 1 else 0) - 2*(if k=3 ∧ u=3 then 1 else 0) +
+      6*(if k=5 then 1 else 0) := by
+  rcases h with h|h|h|h|h|h <;> rcases h with ⟨rfl,rfl,rfl⟩ <;> decide
+
+theorem correlation_table (N : ℕ) (W T Q : ℕ → ℝ)
+    (h : ∀ m ∈ window N, W (N-m) = prime (N-m)-2*T (N-m)+6*Q (N-m)) :
+    good N = corr N prime W + 2*corr N prime T - 6*corr N prime Q := by
+  rw [← prime_corr]
+  unfold corr
+  rw [mul_sum, mul_sum, ← sum_add_distrib, ← sum_sub_distrib]
+  apply sum_congr rfl
+  intro m hm
+  rw [h m hm]
+  ring
+
+theorem signed_certificate {N : ℕ} {W T Q : ℕ → ℝ} {X : ℝ}
+    (hx : 0 < X)
+    (h : ∀ m ∈ window N, W (N-m) = prime (N-m)-2*T (N-m)+6*Q (N-m))
+    (ht : 0 ≤ corr N prime T)
+    (hw : X ≤ 100*corr N prime W)
+    (hq : 60000*corr N prime Q ≤ 97*X) :
+    GoldbachCircle.Represented N ∧ 3*X ≤ 10000*good N := by
+  have he := correlation_table N W T Q h
+  have hz : 3*X ≤ 10000*good N := by linarith only [he,ht,hw,hq]
+  exact ⟨represented (by linarith only [hx,hz]),hz⟩
+
+#print axioms GoldbachMidpoint32.not_square
+#print axioms GoldbachMidpoint32.half_prime
+#print axioms GoldbachMidpoint32.half_even_zero
+#print axioms GoldbachMidpoint32.triple_above_root
+#print axioms GoldbachMidpoint32.count_table
+#print axioms GoldbachMidpoint32.correlation_table
+#print axioms GoldbachMidpoint32.signed_certificate
+end GoldbachMidpoint32
+end
